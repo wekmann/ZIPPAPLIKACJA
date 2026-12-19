@@ -47,6 +47,17 @@ jobs:
           fi
           ls -lh debug.keystore
 
+      - name: Opcjonalnie odtwórz google-services.json
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+            echo "Zapisano app/google-services.json z sekretu."
+          else
+            echo "Brak sekretu GOOGLE_SERVICES_JSON — buduję bez pliku."
+          fi
+
       - name: Konfiguruj Gradle
         uses: gradle/actions/setup-gradle@v4
 

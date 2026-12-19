@@ -175,19 +175,22 @@ fun StatusTimeline(
         ) {
           Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
           ) {
             Text(
               text = status.labelPl,
               style = MaterialTheme.typography.titleMedium,
               color = if (isLatest) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+              maxLines = 1,
+              overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
               modifier = Modifier.weight(1f),
             )
             Text(
               text = ZippFormatters.formatDateTime(entry.createdAt),
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
+              maxLines = 1,
             )
           }
           Spacer(Modifier.height(2.dp))

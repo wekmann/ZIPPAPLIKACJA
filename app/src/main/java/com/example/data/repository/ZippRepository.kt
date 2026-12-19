@@ -715,11 +715,14 @@ class ZippRepository(
           body = body,
         )
       )
+    val notifId =
+      ((System.currentTimeMillis() xor trackingNumber.hashCode().toLong()) and 0x7FFFFFFF).toInt()
     ZippNotificationHelper.showShipmentAlert(
       context = context,
       title = title,
       body = body,
-      notificationId = notifCounter.incrementAndGet(),
+      notificationId = if (notifId == 0) notifCounter.incrementAndGet() else notifId,
+      trackingNumber = trackingNumber,
     )
   }
 

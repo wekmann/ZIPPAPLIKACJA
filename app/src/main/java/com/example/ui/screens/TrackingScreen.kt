@@ -207,13 +207,15 @@ fun TrackingScreen(
             Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
               Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.Top,
               ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                   Text(
                     ZippFormatters.groupTracking(shipment.trackingNumber),
                     style = MaterialTheme.typography.headlineMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                   )
                   Text(
                     "${shipment.senderCity} → ${shipment.recipientCity}  ·  ${shipment.destinationCode}",
@@ -240,11 +242,11 @@ fun TrackingScreen(
 
               HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                InfoColumn("Usługa", method.chipPl)
-                InfoColumn("Gabaryt", "${size.code} · ${ZippFormatters.formatKg(shipment.weightKg)}")
-                InfoColumn("Rejon", shipment.regionCode)
-                InfoColumn("Koszt", ZippFormatters.formatPln(shipment.pricePln))
+              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                InfoColumn("Usługa", method.chipPl, Modifier.weight(1f))
+                InfoColumn("Gabaryt", "${size.code} · ${ZippFormatters.formatKg(shipment.weightKg)}", Modifier.weight(1f))
+                InfoColumn("Rejon", shipment.regionCode, Modifier.weight(0.8f))
+                InfoColumn("Koszt", ZippFormatters.formatPln(shipment.pricePln), Modifier.weight(1f))
               }
 
               Surface(
@@ -365,10 +367,14 @@ fun TrackingScreen(
 
               Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
               ) {
-                Text("Logo mono (druk termiczny)", style = MaterialTheme.typography.bodySmall)
+                Text(
+                  "Logo mono (druk termiczny)",
+                  style = MaterialTheme.typography.bodySmall,
+                  modifier = Modifier.weight(1f),
+                )
                 Switch(
                   checked = monoLogo,
                   onCheckedChange = onToggleMonoLogo,
@@ -426,9 +432,21 @@ fun TrackingScreen(
 }
 
 @Composable
-private fun InfoColumn(label: String, value: String) {
-  Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-    Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+private fun InfoColumn(label: String, value: String, modifier: Modifier = Modifier) {
+  Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Text(
+      label,
+      style = MaterialTheme.typography.labelSmall,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
+    Text(
+      value,
+      style = MaterialTheme.typography.titleSmall,
+      fontWeight = FontWeight.SemiBold,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
   }
 }

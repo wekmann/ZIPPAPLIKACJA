@@ -719,14 +719,28 @@ private fun OptionCard(
         )
       }
       Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium, color = titleColor)
-        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = subtitleColor)
+        Text(
+          title,
+          style = MaterialTheme.typography.titleMedium,
+          color = titleColor,
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+          subtitle,
+          style = MaterialTheme.typography.bodySmall,
+          color = subtitleColor,
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis,
+        )
       }
       Text(
         trailing,
         style = MaterialTheme.typography.labelLarge,
         fontWeight = FontWeight.Bold,
         color = trailingColor,
+        maxLines = 1,
+        softWrap = false,
       )
     }
   }

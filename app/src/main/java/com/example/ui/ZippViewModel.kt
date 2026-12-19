@@ -199,6 +199,17 @@ class ZippViewModel @JvmOverloads constructor(
     viewModelScope.launch { withContext(Dispatchers.IO) { repository.markAllNotificationsRead() } }
   }
 
+  fun markNotificationRead(id: Long) {
+    viewModelScope.launch { withContext(Dispatchers.IO) { repository.markNotificationRead(id) } }
+  }
+
+  fun sendCheckNotification(context: Context) {
+    val ok = ZippNotificationHelper.sendCheckNotification(context)
+    _toastMessage.value =
+      if (ok) "Wysłano testowe powiadomienie systemowe."
+      else "Najpierw włącz powiadomienia systemowe Android."
+  }
+
   fun exportAndShareLabelPdf(context: Context, shipment: ShipmentEntity) {
     viewModelScope.launch {
       runCatching {

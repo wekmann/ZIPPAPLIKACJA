@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import android.Manifest
-import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -12,6 +11,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,8 +30,11 @@ import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.QrCode2
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +43,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,8 +59,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.data.firebase.GoogleAuthHelper
 import com.example.data.local.NotificationEntity
 import com.example.data.local.ShipmentEntity
@@ -68,7 +75,9 @@ import com.example.ui.theme.LocalReducedMotion
 import com.example.ui.theme.LocalZippColors
 import com.example.ui.theme.ZippOrange
 import com.example.util.ZippFormatters
+import com.example.util.ZippNotificationHelper
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AccountScreen(
   currentUser: UserEntity?,
@@ -76,25 +85,35 @@ fun AccountScreen(
   notifications: List<NotificationEntity>,
   onSignOutComplete: () -> Unit,
   onMarkAllRead: () -> Unit,
+  onMarkNotificationRead: (Long) -> Unit,
+  onSendCheckNotification: () -> Unit,
   onOpenTracking: (String) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
+  val lifecycleOwner = LocalLifecycleOwner.current
   val scope = rememberCoroutineScope()
   val palette = LocalZippColors.current
   val credentialManager = remember(context) { CredentialManager.create(context) }
 
-  var hasNotifPermission by remember {
-    mutableStateOf(
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
-          PackageManager.PERMISSION_GRANTED
-      } else true
-    )
+  var notifsEnabled by remember { mutableStateOf(ZippNotificationHelper.areNotificationsEnabled(context)) }
+  var deniedOnce by remember { mutableStateOf(false) }
+
+  // Re-check system notification state whenever the user returns from Android Settings
+  DisposableEffect(lifecycleOwner, context) {
+    val observer = LifecycleEventObserver { _, event ->
+      if (event == Lifecycle.Event.ON_RESUME) {
+        notifsEnabled = ZippNotificationHelper.areNotificationsEnabled(context)
+      }
+    }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
   }
+
   val notifLauncher =
-    rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-      hasNotifPermission = it
+    rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+      notifsEnabled = granted && ZippNotificationHelper.areNotificationsEnabled(context)
+      if (!granted) deniedOnce = true
     }
 
   val unreadTotal = remember(notifications) { notifications.count { !it.isRead } }
@@ -150,11 +169,13 @@ fun AccountScreen(
                       modifier = Modifier.padding(13.dp),
                     )
                   }
-                  Column(modifier = Modifier.weight(1f)) {
+                  Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
                       currentUser.fullName,
                       style = MaterialTheme.typography.titleLarge,
                       color = MaterialTheme.colorScheme.onSurface,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
                     )
                     val accountSubtitle =
                       if (currentUser.username.isNotBlank()) "@${currentUser.username} · ${currentUser.email}"
@@ -166,23 +187,35 @@ fun AccountScreen(
                       maxLines = 1,
                       overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(Modifier.height(5.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    FlowRow(
+                      horizontalArrangement = Arrangement.spacedBy(8.dp),
+                      verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
                       Surface(shape = RoundedCornerShape(6.dp), color = palette.orangeBg) {
                         Text(
                           "Klient Zipp",
                           style = MaterialTheme.typography.labelSmall,
                           fontWeight = FontWeight.Bold,
                           color = palette.orangeFg,
+                          maxLines = 1,
                           modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                         )
                       }
-                      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Icon(Icons.Outlined.CloudDone, contentDescription = null, tint = palette.successFg, modifier = Modifier.size(16.dp))
+                      Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                      ) {
+                        Icon(
+                          Icons.Outlined.CloudDone,
+                          contentDescription = null,
+                          tint = palette.successFg,
+                          modifier = Modifier.size(16.dp),
+                        )
                         Text(
                           "Konto aktywne",
                           style = MaterialTheme.typography.labelSmall,
                           color = palette.successFg,
+                          maxLines = 1,
                         )
                       }
                     }
@@ -225,7 +258,12 @@ fun AccountScreen(
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
               Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Outlined.QrCode2, contentDescription = null, tint = ZippOrange)
-                Text("Twoje przesyłki i etykiety (${myShipments.size})", style = MaterialTheme.typography.titleMedium)
+                Text(
+                  "Twoje przesyłki i etykiety (${myShipments.size})",
+                  style = MaterialTheme.typography.titleMedium,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
               }
               if (myShipments.isEmpty()) {
                 Text(
@@ -245,14 +283,16 @@ fun AccountScreen(
                         .clip(RoundedCornerShape(12.dp))
                         .zippPressClickable { onOpenTracking(s.trackingNumber) }
                         .padding(vertical = 8.dp, horizontal = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                   ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                       Text(
                         ZippFormatters.groupTracking(s.trackingNumber),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                       )
                       val codeSuffix =
                         if (s.digitalCode.isNotBlank()) " · Kod: ${ZippFormatters.groupDigitalCode(s.digitalCode)}"
@@ -292,7 +332,7 @@ fun AccountScreen(
           color = MaterialTheme.colorScheme.surface,
           border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         ) {
-          Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
               modifier = Modifier.fillMaxWidth(),
               horizontalArrangement = Arrangement.SpaceBetween,
@@ -303,7 +343,11 @@ fun AccountScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
               ) {
-                Icon(Icons.Outlined.NotificationsActive, contentDescription = null, tint = ZippOrange)
+                Icon(
+                  if (notifsEnabled) Icons.Outlined.NotificationsActive else Icons.Outlined.NotificationsOff,
+                  contentDescription = null,
+                  tint = if (notifsEnabled) ZippOrange else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Text(
                   "Powiadomienia ($unreadTotal)",
                   style = MaterialTheme.typography.titleMedium,
@@ -325,12 +369,67 @@ fun AccountScreen(
               }
             }
 
-            if (!hasNotifPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-              OutlinedButton(
-                onClick = { notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
-                modifier = Modifier.fillMaxWidth().height(48.dp).testTag("notifications_enable_push_button"),
+            // Live system notifications status strip + enable/check action
+            Surface(
+              shape = RoundedCornerShape(12.dp),
+              color = if (notifsEnabled) palette.successBg else palette.warningBg,
+              border =
+                BorderStroke(
+                  1.dp,
+                  (if (notifsEnabled) palette.successFg else palette.warningFg).copy(alpha = 0.35f),
+                ),
+              modifier = Modifier.fillMaxWidth(),
+            ) {
+              Row(
+                modifier = Modifier.padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
               ) {
-                Text("Włącz powiadomienia systemowe Android", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                  Text(
+                    if (notifsEnabled) "Powiadomienia włączone" else "Powiadomienia wyłączone",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = if (notifsEnabled) palette.successFg else palette.warningFg,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                  Text(
+                    if (notifsEnabled) "Alerty o paczkach i odbiorze z automatu pojawią się na pasku."
+                    else "Włącz zgodę Android, aby dostawać powiadomienia o statusach.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                }
+                if (notifsEnabled) {
+                  OutlinedButton(
+                    onClick = onSendCheckNotification,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.testTag("notifications_test_button"),
+                  ) {
+                    Text("Sprawdź", maxLines = 1, softWrap = false)
+                  }
+                } else {
+                  Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = ZippOrange, contentColor = Color.White),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    onClick = {
+                      if (!deniedOnce && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                      } else {
+                        ZippNotificationHelper.openNotificationSettings(context)
+                      }
+                    },
+                    modifier = Modifier.testTag("notifications_enable_push_button"),
+                  ) {
+                    Text(
+                      if (!deniedOnce && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) "Włącz"
+                      else "Ustawienia",
+                      maxLines = 1,
+                      softWrap = false,
+                    )
+                  }
+                }
               }
             }
 
@@ -347,7 +446,10 @@ fun AccountScreen(
                     Modifier
                       .fillMaxWidth()
                       .clip(RoundedCornerShape(12.dp))
-                      .zippPressClickable { onOpenTracking(n.trackingNumber) }
+                      .zippPressClickable {
+                        if (!n.isRead) onMarkNotificationRead(n.id)
+                        onOpenTracking(n.trackingNumber)
+                      }
                       .background(if (!n.isRead) palette.orangeBg.copy(alpha = 0.65f) else Color.Transparent)
                       .padding(10.dp),
                   verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -361,7 +463,7 @@ fun AccountScreen(
                       n.title,
                       style = MaterialTheme.typography.labelLarge,
                       fontWeight = if (!n.isRead) FontWeight.Bold else FontWeight.Medium,
-                      color = if (!n.isRead) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface,
+                      color = MaterialTheme.colorScheme.onSurface,
                       maxLines = 1,
                       overflow = TextOverflow.Ellipsis,
                       modifier = Modifier.weight(1f),

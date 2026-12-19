@@ -9,7 +9,6 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
-import com.example.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -35,6 +34,16 @@ tailrec fun Context?.findActivity(): Activity? =
 object GoogleAuthHelper {
   private const val TAG = "Auth"
 
+  /**
+   * Resolves default_web_client_id dynamically so builds succeed cleanly even in CI
+   * environments where google-services.json is excluded from git.
+   */
+  private fun resolveWebClientId(context: Context): String? {
+    val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
+    if (resId == 0) return null
+    return runCatching { context.getString(resId) }.getOrNull()?.takeIf { it.isNotBlank() }
+  }
+
   fun attemptAutoSignIn(
     context: Context,
     credentialManager: CredentialManager,
@@ -42,7 +51,7 @@ object GoogleAuthHelper {
     onAuthSuccess: (FirebaseUser) -> Unit,
     onUnauthenticated: () -> Unit,
   ) {
-    val existing = Firebase.auth.currentUser
+    val existing = runCatching { Firebase.auth.currentUser }.getOrNull()
     if (existing != null) {
       onAuthSuccess(existing)
       return
@@ -51,14 +60,10 @@ object GoogleAuthHelper {
       onUnauthenticated()
       return
     }
-    val clientId =
-      try {
-        context.getString(R.string.default_web_client_id)
-      } catch (_: Exception) {
-        onUnauthenticated()
-        return
-      }
-    // Single option per request (keeps API 36 Credential Manager bottom sheet responsive)
+    val clientId = resolveWebClientId(context) ?: run {
+      onUnauthenticated()
+      return
+    }
     val googleIdOption =
       GetGoogleIdOption.Builder()
         .setFilterByAuthorizedAccounts(true)
@@ -98,13 +103,10 @@ object GoogleAuthHelper {
       onAuthError("Nie można uruchomić logowania Google bez kontekstu Activity.")
       return
     }
-    val clientId =
-      try {
-        context.getString(R.string.default_web_client_id)
-      } catch (_: Exception) {
-        onAuthError("Brak konfiguracji Google Sign-In (default_web_client_id).")
-        return
-      }
+    val clientId = resolveWebClientId(context) ?: run {
+      onAuthError("Logowanie Google wymaga konfiguracji Firebase (google-services.json) w tej paczce APK.")
+      return
+    }
     val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
     val request = GetCredentialRequest.Builder().addCredentialOption(signInOption).build()
 
@@ -143,7 +145,7 @@ object GoogleAuthHelper {
         } catch (e: Exception) {
           Log.w(TAG, "Failed to clear credential state: ${e.message}")
         } finally {
-          Firebase.auth.signOut()
+          runCatching { Firebase.auth.signOut() }
           onSignOutComplete()
         }
       }
