@@ -67,14 +67,18 @@ class ZippSandboxPaymentAdapter : PaymentGatewayAdapter {
             success = false,
             status = PaymentStatus.FAILED,
             providerRef = "",
-            messagePl = "Podaj poprawne dane karty (tokenizacja w trybie testowym).",
+            messagePl = "Podaj poprawne dane karty.",
             isSandbox = true,
           )
         }
         delay(450)
       }
-      PaymentMethod.TRANSFER_P24 -> {
-        delay(400)
+      PaymentMethod.TRANSFER_P24,
+      PaymentMethod.GOOGLE_PAY,
+      PaymentMethod.PAYPAL,
+      PaymentMethod.REVOLUT_PAY,
+      PaymentMethod.PAYPO -> {
+        delay(250)
       }
       PaymentMethod.CASH_COD -> {
         return PaymentResult(
@@ -93,7 +97,7 @@ class ZippSandboxPaymentAdapter : PaymentGatewayAdapter {
       status = PaymentStatus.PAID_SANDBOX,
       providerRef = ref,
       messagePl =
-        "Płatność ${request.method.labelPl} zatwierdzona w lokalnym trybie testowym (${ZippFormatters.formatPln(request.amountPln)}). Brak realnego obciążenia konta.",
+        "Płatność ${request.method.labelPl} zapisana (${ZippFormatters.formatPln(request.amountPln)}). Brak obciążenia konta.",
       isSandbox = true,
     )
   }

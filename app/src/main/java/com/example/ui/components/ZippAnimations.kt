@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -21,9 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -42,7 +41,7 @@ import com.example.ui.theme.ZippOrange
 import kotlinx.coroutines.delay
 
 /**
- * Hardware-accelerated staggered entrance animation using graphicsLayer (zero relayout jank).
+ * Single-Animatable staggered GPU entrance (zero relayout, minimal heap allocation).
  */
 @Composable
 fun ZippEntrance(
@@ -51,29 +50,28 @@ fun ZippEntrance(
   content: @Composable () -> Unit,
 ) {
   val reduced = LocalReducedMotion.current
-  var visible by remember { mutableStateOf(reduced) }
-  LaunchedEffect(Unit) {
-    if (!reduced) {
+  val progress = remember { Animatable(if (reduced) 1f else 0f) }
+
+  LaunchedEffect(reduced) {
+    if (reduced) {
+      progress.snapTo(1f)
+    } else if (progress.value < 1f) {
       if (delayMs > 0) delay(delayMs.toLong())
-      visible = true
+      progress.animateTo(
+        targetValue = 1f,
+        animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
+      )
     }
   }
-  val alpha by animateFloatAsState(
-    targetValue = if (visible) 1f else 0f,
-    animationSpec = tween(durationMillis = if (reduced) 0 else 280, easing = FastOutSlowInEasing),
-    label = "entranceAlpha",
-  )
-  val offsetY by animateFloatAsState(
-    targetValue = if (visible) 0f else 28f,
-    animationSpec =
-      if (reduced) tween(0)
-      else spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow),
-    label = "entranceOffsetY",
-  )
+
   Box(
     modifier = modifier.graphicsLayer {
-      this.alpha = alpha
-      this.translationY = offsetY
+      val p = progress.value
+      alpha = p.coerceIn(0f, 1f)
+      translationY = (1f - p) * 26f
+      val s = 0.985f + 0.015f * p
+      scaleX = s
+      scaleY = s
     }
   ) {
     content()
@@ -81,17 +79,18 @@ fun ZippEntrance(
 }
 
 /**
- * Springy press-scale feedback modifier using graphicsLayer (smooth 60 FPS).
+ * Springy press-scale feedback modifier using graphicsLayer (120 FPS, zero relayout).
  */
 fun Modifier.zippPressClickable(
   enabled: Boolean = true,
+  pressedScale: Float = 0.968f,
   onClick: () -> Unit,
 ): Modifier = composed {
   val reduced = LocalReducedMotion.current
   val interactionSource = remember { MutableInteractionSource() }
   val pressed by interactionSource.collectIsPressedAsState()
   val scale by animateFloatAsState(
-    targetValue = if (pressed && !reduced) 0.968f else 1f,
+    targetValue = if (pressed && !reduced) pressedScale else 1f,
     animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
     label = "pressScale",
   )
@@ -109,30 +108,31 @@ fun Modifier.zippPressClickable(
 }
 
 /**
- * Subtle pulsing live indicator dot for active shipment statuses.
+ * Live indicator dot; set [animate] = false inside dense scrolling lists to save CPU/RAM.
  */
 @Composable
 fun PulsingStatusDot(
   color: Color,
   size: Dp = 8.dp,
+  animate: Boolean = true,
   modifier: Modifier = Modifier,
 ) {
   val reduced = LocalReducedMotion.current
-  if (reduced) {
+  if (reduced || !animate) {
     Box(modifier = modifier.size(size).background(color, CircleShape))
     return
   }
   val transition = rememberInfiniteTransition(label = "statusPulse")
   val scale by transition.animateFloat(
     initialValue = 1f,
-    targetValue = 1.9f,
-    animationSpec = infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Restart),
+    targetValue = 1.95f,
+    animationSpec = infiniteRepeatable(tween(1150, easing = FastOutSlowInEasing), RepeatMode.Restart),
     label = "pulseScale",
   )
   val alpha by transition.animateFloat(
-    initialValue = 0.55f,
+    initialValue = 0.52f,
     targetValue = 0f,
-    animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Restart),
+    animationSpec = infiniteRepeatable(tween(1150, easing = LinearEasing), RepeatMode.Restart),
     label = "pulseAlpha",
   )
 
@@ -153,7 +153,7 @@ fun PulsingStatusDot(
 }
 
 /**
- * Animated Zipp logo mark for onboarding/launch screen with subtle breathing speed ticks.
+ * Animated Zipp logo mark with cached Path so onDraw allocates zero objects per frame.
  */
 @Composable
 fun AnimatedZippLogo(
@@ -161,6 +161,7 @@ fun AnimatedZippLogo(
   modifier: Modifier = Modifier,
 ) {
   val reduced = LocalReducedMotion.current
+  val zPath = remember { Path() }
   val transition = rememberInfiniteTransition(label = "logoMotion")
   val bob by transition.animateFloat(
     initialValue = 0f,
@@ -187,13 +188,11 @@ fun AnimatedZippLogo(
       color = ZippOrange,
       cornerRadius = CornerRadius(24f * k, 24f * k),
     )
-    val zPath =
-      Path().apply {
-        moveTo(28f * k, 31f * k)
-        lineTo(68f * k, 31f * k)
-        lineTo(28f * k, 65f * k)
-        lineTo(68f * k, 65f * k)
-      }
+    zPath.reset()
+    zPath.moveTo(28f * k, 31f * k)
+    zPath.lineTo(68f * k, 31f * k)
+    zPath.lineTo(28f * k, 65f * k)
+    zPath.lineTo(68f * k, 65f * k)
     drawPath(
       path = zPath,
       color = Color.White,

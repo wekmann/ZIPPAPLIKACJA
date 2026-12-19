@@ -41,31 +41,25 @@ import androidx.compose.ui.unit.dp
 import com.example.data.local.StatusHistoryEntity
 import com.example.data.model.ShipmentStatus
 import com.example.ui.theme.LocalReducedMotion
-import com.example.ui.theme.StatusDanger
-import com.example.ui.theme.StatusDangerBg
-import com.example.ui.theme.StatusInfo
-import com.example.ui.theme.StatusInfoBg
-import com.example.ui.theme.StatusSuccess
-import com.example.ui.theme.StatusSuccessBg
-import com.example.ui.theme.StatusWarning
-import com.example.ui.theme.StatusWarningBg
-import com.example.ui.theme.ZippOrange
-import com.example.ui.theme.ZippOrangeSoft
+import com.example.ui.theme.LocalZippColors
 import com.example.util.ZippFormatters
 
-fun statusColors(status: ShipmentStatus): Pair<Color, Color> =
-  when (status) {
-    ShipmentStatus.DELIVERED -> StatusSuccess to StatusSuccessBg
+@Composable
+fun statusColors(status: ShipmentStatus): Pair<Color, Color> {
+  val palette = LocalZippColors.current
+  return when (status) {
+    ShipmentStatus.DELIVERED -> palette.successFg to palette.successBg
     ShipmentStatus.FAILED_DELIVERY,
-    ShipmentStatus.RETURNED_TO_SENDER -> StatusDanger to StatusDangerBg
+    ShipmentStatus.RETURNED_TO_SENDER -> palette.dangerFg to palette.dangerBg
     ShipmentStatus.OUT_FOR_DELIVERY,
-    ShipmentStatus.ASSIGNED_TO_COURIER -> ZippOrange to ZippOrangeSoft
+    ShipmentStatus.ASSIGNED_TO_COURIER -> palette.orangeFg to palette.orangeBg
     ShipmentStatus.RECEIVED_AT_SORTING,
     ShipmentStatus.SORTING,
     ShipmentStatus.DISPATCHED_TO_HUB,
-    ShipmentStatus.RECEIVED_AT_HUB -> StatusInfo to StatusInfoBg
-    else -> StatusWarning to StatusWarningBg
+    ShipmentStatus.RECEIVED_AT_HUB -> palette.infoFg to palette.infoBg
+    else -> palette.warningFg to palette.warningBg
   }
+}
 
 fun statusIcon(status: ShipmentStatus): ImageVector =
   when (status) {
@@ -86,18 +80,19 @@ fun statusIcon(status: ShipmentStatus): ImageVector =
 @Composable
 fun ShipmentStatusBadge(
   status: ShipmentStatus,
+  animatePulse: Boolean = false,
   modifier: Modifier = Modifier,
 ) {
   val reduced = LocalReducedMotion.current
   val (targetFg, targetBg) = statusColors(status)
   val fg by animateColorAsState(
     targetValue = targetFg,
-    animationSpec = tween(if (reduced) 0 else 280),
+    animationSpec = tween(if (reduced) 0 else 240),
     label = "statusFg",
   )
   val bg by animateColorAsState(
     targetValue = targetBg,
-    animationSpec = tween(if (reduced) 0 else 280),
+    animationSpec = tween(if (reduced) 0 else 240),
     label = "statusBg",
   )
 
@@ -112,12 +107,14 @@ fun ShipmentStatusBadge(
       horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
       val isLive =
-        status == ShipmentStatus.OUT_FOR_DELIVERY ||
-          status == ShipmentStatus.SORTING ||
-          status == ShipmentStatus.DISPATCHED_TO_HUB ||
-          status == ShipmentStatus.ASSIGNED_TO_COURIER
+        animatePulse && (
+          status == ShipmentStatus.OUT_FOR_DELIVERY ||
+            status == ShipmentStatus.SORTING ||
+            status == ShipmentStatus.DISPATCHED_TO_HUB ||
+            status == ShipmentStatus.ASSIGNED_TO_COURIER
+        )
       if (isLive) {
-        PulsingStatusDot(color = fg, size = 6.dp)
+        PulsingStatusDot(color = fg, size = 6.dp, animate = true)
       } else {
         Icon(
           imageVector = statusIcon(status),

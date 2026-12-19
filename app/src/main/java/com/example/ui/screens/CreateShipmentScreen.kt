@@ -1,14 +1,21 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -21,6 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -28,17 +36,16 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Payment
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.PictureAsPdf
-import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -68,14 +75,14 @@ import com.example.data.model.ParcelSize
 import com.example.data.model.PaymentMethod
 import com.example.data.model.ShipmentType
 import com.example.data.repository.CreateShipmentInput
-import androidx.compose.material.icons.outlined.Edit
 import com.example.ui.components.DigitalCodeBadgeCard
+import com.example.ui.components.PaymentMethodBadge
+import com.example.ui.components.ZippEntrance
 import com.example.ui.components.ZippLabelPreviewCard
+import com.example.ui.components.zippPressClickable
 import com.example.ui.theme.LocalReducedMotion
-import com.example.ui.theme.StatusSuccess
-import com.example.ui.theme.StatusSuccessBg
+import com.example.ui.theme.LocalZippColors
 import com.example.ui.theme.ZippOrange
-import com.example.ui.theme.ZippOrangeSoft
 import com.example.util.ZippFormatters
 
 private val STEP_TITLES = listOf(
@@ -103,6 +110,7 @@ fun CreateShipmentScreen(
   modifier: Modifier = Modifier,
 ) {
   val reduced = LocalReducedMotion.current
+  val palette = LocalZippColors.current
   var step by remember { mutableIntStateOf(0) }
   var validationError by remember { mutableStateOf<String?>(null) }
 
@@ -117,7 +125,7 @@ fun CreateShipmentScreen(
   var maskPhone by remember { mutableStateOf(true) }
   var labelFormat by remember { mutableStateOf(LabelFormat.PRINTABLE_PDF) }
 
-  // Sender (pre-filled only from real signed-in account, no mock defaults)
+  // Sender (pre-filled only from signed-in account)
   var senderName by remember(currentUser) { mutableStateOf(currentUser?.fullName.orEmpty()) }
   var senderStreet by remember { mutableStateOf("") }
   var senderZip by remember { mutableStateOf("") }
@@ -136,6 +144,7 @@ fun CreateShipmentScreen(
   // Payment
   var paymentMethod by remember { mutableStateOf(PaymentMethod.BLIK) }
   var blikCode by remember { mutableStateOf("") }
+  var cardNetwork by remember { mutableStateOf("Visa") }
   var cardLastFour by remember { mutableStateOf("") }
   var pscPin by remember { mutableStateOf("") }
 
@@ -153,75 +162,79 @@ fun CreateShipmentScreen(
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-      item {
-        Surface(
-          modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
-          shape = RoundedCornerShape(20.dp),
-          color = StatusSuccessBg,
-          border = BorderStroke(1.dp, StatusSuccess.copy(alpha = 0.35f)),
-        ) {
-          Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+      item(key = "created_banner") {
+        ZippEntrance(delayMs = 0) {
+          Surface(
+            modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
+            shape = RoundedCornerShape(20.dp),
+            color = palette.successBg,
+            border = BorderStroke(1.dp, palette.successFg.copy(alpha = 0.4f)),
           ) {
-            Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = StatusSuccess, modifier = Modifier.size(32.dp))
-            Column(modifier = Modifier.weight(1f)) {
-              Text("Przesyłka została utworzona", style = MaterialTheme.typography.titleLarge, color = StatusSuccess)
-              Text(
-                "Numer: ${ZippFormatters.groupTracking(lastCreated.trackingNumber)}",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onBackground,
-              )
+            Row(
+              modifier = Modifier.padding(16.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+              Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = palette.successFg, modifier = Modifier.size(32.dp))
+              Column(modifier = Modifier.weight(1f)) {
+                Text("Przesyłka została utworzona", style = MaterialTheme.typography.titleLarge, color = palette.successFg)
+                Text(
+                  "Numer: ${ZippFormatters.groupTracking(lastCreated.trackingNumber)}",
+                  style = MaterialTheme.typography.titleMedium,
+                  color = MaterialTheme.colorScheme.onSurface,
+                )
+              }
             }
           }
         }
       }
 
-      item {
-        Column(modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-          val isDigital = lastCreated.labelFormat == LabelFormat.DIGITAL_QR.name
-          if (isDigital) {
-            DigitalCodeBadgeCard(
-              trackingNumber = lastCreated.trackingNumber,
-              digitalCode = lastCreated.digitalCode,
-              physicalLabelAttached = lastCreated.physicalLabelAttached,
-            )
-          } else {
-            ZippLabelPreviewCard(shipment = lastCreated, monoLogo = monoLogo)
-          }
-          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+      item(key = "created_actions") {
+        ZippEntrance(delayMs = 60) {
+          Column(modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            val isDigital = lastCreated.labelFormat == LabelFormat.DIGITAL_QR.name
+            if (isDigital) {
+              DigitalCodeBadgeCard(
+                trackingNumber = lastCreated.trackingNumber,
+                digitalCode = lastCreated.digitalCode,
+                physicalLabelAttached = lastCreated.physicalLabelAttached,
+              )
+            } else {
+              ZippLabelPreviewCard(shipment = lastCreated, monoLogo = monoLogo)
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+              Button(
+                onClick = { onOpenPdf(lastCreated) },
+                modifier = Modifier.weight(1f).height(48.dp).testTag("created_download_pdf_button"),
+              ) {
+                Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(if (isDigital) "Podgląd PDF" else "Pobierz PDF", maxLines = 1, overflow = TextOverflow.Ellipsis)
+              }
+              OutlinedButton(
+                onClick = { onSharePdf(lastCreated) },
+                modifier = Modifier.weight(1f).height(48.dp).testTag("created_share_pdf_button"),
+              ) {
+                Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Udostępnij", maxLines = 1, overflow = TextOverflow.Ellipsis)
+              }
+            }
             Button(
-              onClick = { onOpenPdf(lastCreated) },
-              modifier = Modifier.weight(1f).height(48.dp).testTag("created_download_pdf_button"),
+              onClick = { onOpenTracking(lastCreated.trackingNumber) },
+              modifier = Modifier.fillMaxWidth().height(48.dp).testTag("created_track_button"),
             ) {
-              Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-              Spacer(Modifier.width(6.dp))
-              Text(if (isDigital) "Podgląd PDF" else "Pobierz PDF", maxLines = 1, overflow = TextOverflow.Ellipsis)
+              Text("Przejdź do śledzenia przesyłki")
             }
             OutlinedButton(
-              onClick = { onSharePdf(lastCreated) },
-              modifier = Modifier.weight(1f).height(48.dp).testTag("created_share_pdf_button"),
+              onClick = {
+                step = 0
+                onResetCreated()
+              },
+              modifier = Modifier.fillMaxWidth().height(48.dp).testTag("created_new_shipment_button"),
             ) {
-              Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-              Spacer(Modifier.width(6.dp))
-              Text("Udostępnij", maxLines = 1, overflow = TextOverflow.Ellipsis)
+              Text("Nadaj kolejną przesyłkę")
             }
-          }
-          Button(
-            onClick = { onOpenTracking(lastCreated.trackingNumber) },
-            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("created_track_button"),
-          ) {
-            Text("Przejdź do śledzenia przesyłki")
-          }
-          OutlinedButton(
-            onClick = {
-              step = 0
-              onResetCreated()
-            },
-            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("created_new_shipment_button"),
-          ) {
-            Text("Nadaj kolejną przesyłkę")
           }
         }
       }
@@ -229,8 +242,8 @@ fun CreateShipmentScreen(
     return
   }
 
-  fun validateCurrentStep(): String? {
-    return when (step) {
+  fun validateCurrentStep(): String? =
+    when (step) {
       1 -> when {
         senderName.trim().length < 2 -> "Podaj imię i nazwisko lub firmę nadawcy."
         senderStreet.trim().length < 3 -> "Podaj ulicę i numer nadawcy."
@@ -255,14 +268,13 @@ fun CreateShipmentScreen(
         else -> null
       }
       7 -> when (paymentMethod) {
-        PaymentMethod.BLIK -> if (blikCode.filter { it.isDigit() }.length != 6) "Wpisz 6-cyfrowy kod BLIK (testowy)." else null
-        PaymentMethod.PSC -> if (pscPin.filter { it.isDigit() }.length != 16) "Wpisz 16-cyfrowy kod paysafecard (testowy)." else null
-        PaymentMethod.CARD -> if (cardLastFour.filter { it.isDigit() }.length < 4) "Wpisz 4 ostatnie cyfry karty (testowo)." else null
+        PaymentMethod.BLIK -> if (blikCode.filter { it.isDigit() }.length != 6) "Wpisz 6-cyfrowy kod BLIK." else null
+        PaymentMethod.PSC -> if (pscPin.filter { it.isDigit() }.length != 16) "Wpisz 16-cyfrowy kod paysafecard." else null
+        PaymentMethod.CARD -> if (cardLastFour.filter { it.isDigit() }.length < 4) "Wpisz 4 ostatnie cyfry karty $cardNetwork." else null
         else -> null
       }
       else -> null
     }
-  }
 
   LazyColumn(
     modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
@@ -270,14 +282,14 @@ fun CreateShipmentScreen(
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.spacedBy(14.dp),
   ) {
-    item {
-      Column(modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    item(key = "wizard_header") {
+      Column(modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Nadaj przesyłkę", style = MaterialTheme.typography.headlineLarge)
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
           Text(
             STEP_TITLES[step],
             style = MaterialTheme.typography.titleMedium,
-            color = ZippOrange,
+            color = palette.orangeFg,
           )
           Text(
             "Krok ${step + 1} z ${STEP_TITLES.size}",
@@ -285,36 +297,60 @@ fun CreateShipmentScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
-        val wizardProgress by androidx.compose.animation.core.animateFloatAsState(
-          targetValue = (step + 1).toFloat() / STEP_TITLES.size.toFloat(),
-          animationSpec = androidx.compose.animation.core.tween(if (reduced) 0 else 280),
-          label = "wizardProgress",
-        )
-        LinearProgressIndicator(
-          progress = { wizardProgress },
-          modifier = Modifier.fillMaxWidth().height(8.dp),
-          color = ZippOrange,
-          trackColor = MaterialTheme.colorScheme.surfaceVariant,
-        )
+        // Smooth pill-dot step progress bar
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          STEP_TITLES.indices.forEach { idx ->
+            val active = idx == step
+            val done = idx < step
+            val barColor by animateColorAsState(
+              targetValue = when {
+                active -> ZippOrange
+                done -> ZippOrange.copy(alpha = 0.5f)
+                else -> MaterialTheme.colorScheme.surfaceVariant
+              },
+              animationSpec = tween(if (reduced) 0 else 220),
+              label = "stepDotColor",
+            )
+            val heightDp by animateDpAsState(
+              targetValue = if (active) 8.dp else 6.dp,
+              animationSpec = spring(stiffness = Spring.StiffnessMedium),
+              label = "stepDotHeight",
+            )
+            Box(
+              modifier =
+                Modifier
+                  .weight(if (active) 1.8f else 1f)
+                  .height(heightDp)
+                  .clip(CircleShape)
+                  .background(barColor)
+                  .align(Alignment.CenterVertically)
+            )
+          }
+        }
       }
     }
 
-    item {
+    item(key = "wizard_card") {
       Surface(
         modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
       ) {
         AnimatedContent(
           targetState = step,
           transitionSpec = {
-            if (reduced) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
-            else fadeIn(tween(200)) togetherWith fadeOut(tween(150))
+            if (reduced) {
+              fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+            } else {
+              val dir = if (targetState > initialState) 1 else -1
+              (fadeIn(tween(210)) + slideInHorizontally(tween(210)) { dir * it / 10 }) togetherWith
+                (fadeOut(tween(150)) + slideOutHorizontally(tween(150)) { -dir * it / 10 })
+            }
           },
           label = "createStep",
         ) { currentStep ->
-          Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+          Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
             when (currentStep) {
               0 -> {
                 Text("Wybierz rodzaj nadawanej przesyłki:", style = MaterialTheme.typography.titleMedium)
@@ -322,7 +358,12 @@ fun CreateShipmentScreen(
                   OptionCard(
                     title = t.labelPl,
                     subtitle = t.descPl,
-                    trailing = if (t.surchargePln == 0.0) "standard" else if (t.surchargePln > 0) "+${ZippFormatters.formatPln(t.surchargePln)}" else ZippFormatters.formatPln(t.surchargePln),
+                    trailing =
+                      when {
+                        t.surchargePln == 0.0 -> "standard"
+                        t.surchargePln > 0 -> "+${ZippFormatters.formatPln(t.surchargePln)}"
+                        else -> ZippFormatters.formatPln(t.surchargePln)
+                      },
                     selected = shipmentType == t,
                     onClick = { shipmentType = t },
                     testTag = "type_${t.name.lowercase()}",
@@ -410,7 +451,7 @@ fun CreateShipmentScreen(
                   horizontalArrangement = Arrangement.SpaceBetween,
                   verticalAlignment = Alignment.CenterVertically,
                 ) {
-                  Text("Maskuj telefon odbiorcy na etykiecie", style = MaterialTheme.typography.bodyMedium)
+                  Text("Maskuj telefon odbiorcy na etykiecie", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                   Switch(checked = maskPhone, onCheckedChange = { maskPhone = it })
                 }
                 OutlinedTextField(referenceNumber, { referenceNumber = it }, label = { Text("Nr referencyjny (opcjonalnie)") }, modifier = Modifier.fillMaxWidth())
@@ -427,10 +468,10 @@ fun CreateShipmentScreen(
                 SummaryRow("Rejon / Dest.", "${ZippFormatters.regionCode(recipientZip)} · ${ZippFormatters.destinationCode(recipientCity, recipientZip)}")
                 if (fragile) SummaryRow("Dodatki", "KRUCHE (+5,00 PLN)")
                 if (codVal > 0.0) SummaryRow("Pobranie", ZippFormatters.formatPln(codVal))
-                HorizontalDivider()
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                   Text("Razem do zapłaty", style = MaterialTheme.typography.titleLarge)
-                  Text(ZippFormatters.formatPln(totalPrice), style = MaterialTheme.typography.titleLarge, color = ZippOrange)
+                  Text(ZippFormatters.formatPln(totalPrice), style = MaterialTheme.typography.titleLarge, color = palette.orangeFg)
                 }
               }
 
@@ -456,20 +497,7 @@ fun CreateShipmentScreen(
               }
 
               7 -> {
-                Surface(
-                  shape = RoundedCornerShape(12.dp),
-                  color = ZippOrangeSoft,
-                  modifier = Modifier.fillMaxWidth(),
-                ) {
-                  Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.Info, contentDescription = null, tint = ZippOrange, modifier = Modifier.size(18.dp))
-                    Text(
-                      "Tryb testowy płatności: transakcje nie obciążają realnych kont. Podłączenie bramki produkcyjnej opisano w dokumentacji wdrożenia.",
-                      style = MaterialTheme.typography.bodySmall,
-                      color = MaterialTheme.colorScheme.onSurface,
-                    )
-                  }
-                }
+                Text("Wybierz metodę płatności:", style = MaterialTheme.typography.titleMedium)
                 PaymentMethod.entries.forEach { pm ->
                   OptionCard(
                     title = pm.labelPl,
@@ -477,46 +505,55 @@ fun CreateShipmentScreen(
                     trailing = if (pm == PaymentMethod.CASH_COD) "w punkcie" else "online",
                     selected = paymentMethod == pm,
                     onClick = { paymentMethod = pm },
-                    leadingIcon = {
-                      Icon(
-                        Icons.Outlined.Payment,
-                        contentDescription = null,
-                        tint = if (paymentMethod == pm) ZippOrange else MaterialTheme.colorScheme.onSurfaceVariant,
-                      )
-                    },
+                    leadingIcon = { PaymentMethodBadge(method = pm) },
                     testTag = "pay_${pm.name.lowercase()}",
                   )
                 }
+
                 when (paymentMethod) {
                   PaymentMethod.BLIK -> OutlinedTextField(
                     value = blikCode,
                     onValueChange = { if (it.length <= 6) blikCode = it.filter(Char::isDigit) },
-                    label = { Text("6-cyfrowy kod BLIK (testowy)") },
+                    label = { Text("6-cyfrowy kod BLIK") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("payment_blik_input"),
                   )
-                  PaymentMethod.CARD -> OutlinedTextField(
-                    value = cardLastFour,
-                    onValueChange = { if (it.length <= 4) cardLastFour = it.filter(Char::isDigit) },
-                    label = { Text("4 ostatnie cyfry karty (testowo)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("payment_card_input"),
-                  )
+                  PaymentMethod.CARD -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                      listOf("Visa", "Mastercard").forEach { net ->
+                        FilterChip(
+                          selected = cardNetwork == net,
+                          onClick = { cardNetwork = net },
+                          label = { Text(net) },
+                          modifier = Modifier.testTag("card_network_${net.lowercase()}"),
+                        )
+                      }
+                    }
+                    OutlinedTextField(
+                      value = cardLastFour,
+                      onValueChange = { if (it.length <= 4) cardLastFour = it.filter(Char::isDigit) },
+                      label = { Text("4 ostatnie cyfry karty $cardNetwork") },
+                      keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                      singleLine = true,
+                      modifier = Modifier.fillMaxWidth().testTag("payment_card_input"),
+                    )
+                  }
                   PaymentMethod.PSC -> OutlinedTextField(
                     value = pscPin,
                     onValueChange = { if (it.length <= 16) pscPin = it.filter(Char::isDigit) },
-                    label = { Text("16-cyfrowy kod paysafecard (testowy)") },
+                    label = { Text("16-cyfrowy kod paysafecard") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("payment_psc_input"),
                   )
                   else -> Unit
                 }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                   Text("Kwota zamówienia", style = MaterialTheme.typography.titleMedium)
-                  Text(ZippFormatters.formatPln(totalPrice), style = MaterialTheme.typography.titleLarge, color = ZippOrange)
+                  Text(ZippFormatters.formatPln(totalPrice), style = MaterialTheme.typography.titleLarge, color = palette.orangeFg)
                 }
               }
             }
@@ -535,7 +572,7 @@ fun CreateShipmentScreen(
     }
 
     // Navigation Footer
-    item {
+    item(key = "wizard_footer") {
       Row(
         modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -555,6 +592,7 @@ fun CreateShipmentScreen(
         }
         Button(
           enabled = !busy,
+          colors = ButtonDefaults.buttonColors(containerColor = ZippOrange, contentColor = Color.White),
           onClick = {
             val err = validateCurrentStep()
             if (err != null) {
@@ -615,7 +653,7 @@ fun CreateShipmentScreen(
       }
     }
 
-    item { Spacer(Modifier.height(16.dp)) }
+    item(key = "bottom_spacer") { Spacer(Modifier.height(16.dp)) }
   }
 }
 
@@ -629,21 +667,46 @@ private fun OptionCard(
   leadingIcon: (@Composable () -> Unit)? = null,
   testTag: String,
 ) {
+  val palette = LocalZippColors.current
+  val reduced = LocalReducedMotion.current
+  val bg by animateColorAsState(
+    targetValue = if (selected) palette.orangeBg else MaterialTheme.colorScheme.surface,
+    animationSpec = tween(if (reduced) 0 else 180),
+    label = "optionBg",
+  )
+  val borderColor by animateColorAsState(
+    targetValue = if (selected) ZippOrange else MaterialTheme.colorScheme.outline,
+    animationSpec = tween(if (reduced) 0 else 180),
+    label = "optionBorder",
+  )
+  val borderWidth by animateDpAsState(
+    targetValue = if (selected) 2.dp else 1.dp,
+    animationSpec = spring(stiffness = Spring.StiffnessMedium),
+    label = "optionBorderWidth",
+  )
+  // Always crisp readable text on both light & dark themes (never white-on-white!)
+  val titleColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+  val subtitleColor =
+    if (selected) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f)
+    else MaterialTheme.colorScheme.onSurfaceVariant
+  val trailingColor = if (selected) palette.orangeFg else MaterialTheme.colorScheme.onSurface
+
   Surface(
     modifier =
       Modifier
         .fillMaxWidth()
         .clip(RoundedCornerShape(14.dp))
-        .clickable(onClick = onClick)
+        .zippPressClickable(pressedScale = 0.98f, onClick = onClick)
         .testTag(testTag),
     shape = RoundedCornerShape(14.dp),
-    color = if (selected) ZippOrangeSoft else MaterialTheme.colorScheme.surface,
-    border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) ZippOrange else MaterialTheme.colorScheme.outline),
+    color = bg,
+    contentColor = titleColor,
+    border = BorderStroke(borderWidth, borderColor),
   ) {
     Row(
       modifier = Modifier.padding(14.dp),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(10.dp),
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       if (leadingIcon != null) {
         leadingIcon()
@@ -651,15 +714,20 @@ private fun OptionCard(
         Icon(
           if (selected) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
           contentDescription = null,
-          tint = if (selected) ZippOrange else MaterialTheme.colorScheme.onSurfaceVariant,
+          tint = if (selected) palette.orangeFg else MaterialTheme.colorScheme.onSurfaceVariant,
           modifier = Modifier.size(22.dp),
         )
       }
-      Column(modifier = Modifier.weight(1f)) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium, color = titleColor)
+        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = subtitleColor)
       }
-      Text(trailing, style = MaterialTheme.typography.labelLarge, color = if (selected) ZippOrange else MaterialTheme.colorScheme.onSurface)
+      Text(
+        trailing,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.Bold,
+        color = trailingColor,
+      )
     }
   }
 }
@@ -667,7 +735,18 @@ private fun OptionCard(
 @Composable
 private fun SummaryRow(label: String, value: String) {
   Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-    Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(0.36f))
-    Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, modifier = Modifier.weight(0.64f))
+    Text(
+      label,
+      style = MaterialTheme.typography.bodySmall,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+      modifier = Modifier.weight(0.36f),
+    )
+    Text(
+      value,
+      style = MaterialTheme.typography.bodyMedium,
+      fontWeight = FontWeight.Medium,
+      color = MaterialTheme.colorScheme.onSurface,
+      modifier = Modifier.weight(0.64f),
+    )
   }
 }

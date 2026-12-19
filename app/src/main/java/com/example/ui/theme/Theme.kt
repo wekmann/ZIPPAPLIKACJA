@@ -62,6 +62,49 @@ private val ZippDarkColorScheme = darkColorScheme(
   onErrorContainer = Color(0xFFFECDCA),
 )
 
+data class ZippSemanticColors(
+  val isDark: Boolean,
+  val orangeFg: Color,
+  val orangeBg: Color,
+  val successFg: Color,
+  val successBg: Color,
+  val warningFg: Color,
+  val warningBg: Color,
+  val infoFg: Color,
+  val infoBg: Color,
+  val dangerFg: Color,
+  val dangerBg: Color,
+)
+
+private val LightSemanticColors = ZippSemanticColors(
+  isDark = false,
+  orangeFg = ZippOrangeDark,
+  orangeBg = ZippOrangeSoft,
+  successFg = StatusSuccess,
+  successBg = StatusSuccessBg,
+  warningFg = StatusWarning,
+  warningBg = StatusWarningBg,
+  infoFg = StatusInfo,
+  infoBg = StatusInfoBg,
+  dangerFg = StatusDanger,
+  dangerBg = StatusDangerBg,
+)
+
+private val DarkSemanticColors = ZippSemanticColors(
+  isDark = true,
+  orangeFg = ZippOrangeLight,
+  orangeBg = ZippOrangeDarkBg,
+  successFg = StatusSuccessDark,
+  successBg = StatusSuccessDarkBg,
+  warningFg = StatusWarningDark,
+  warningBg = StatusWarningDarkBg,
+  infoFg = StatusInfoDark,
+  infoBg = StatusInfoDarkBg,
+  dangerFg = StatusDangerDark,
+  dangerBg = StatusDangerDarkBg,
+)
+
+val LocalZippColors = staticCompositionLocalOf { LightSemanticColors }
 val LocalReducedMotion = staticCompositionLocalOf { false }
 
 @Composable
@@ -83,7 +126,11 @@ fun ZippTheme(
     }
   }
   val scheme = if (darkTheme) ZippDarkColorScheme else ZippLightColorScheme
-  CompositionLocalProvider(LocalReducedMotion provides reducedMotion) {
+  val semantic = if (darkTheme) DarkSemanticColors else LightSemanticColors
+  CompositionLocalProvider(
+    LocalReducedMotion provides reducedMotion,
+    LocalZippColors provides semantic,
+  ) {
     MaterialTheme(
       colorScheme = scheme,
       typography = ZippTypography,

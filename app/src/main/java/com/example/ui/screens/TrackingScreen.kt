@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -53,7 +54,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -67,11 +67,10 @@ import com.example.data.model.ShipmentStatus
 import com.example.ui.components.DigitalCodeBadgeCard
 import com.example.ui.components.ShipmentStatusBadge
 import com.example.ui.components.StatusTimeline
+import com.example.ui.components.ZippEntrance
 import com.example.ui.components.ZippLabelPreviewCard
-import com.example.ui.theme.StatusDanger
-import com.example.ui.theme.StatusDangerBg
-import com.example.ui.theme.StatusWarning
-import com.example.ui.theme.StatusWarningBg
+import com.example.ui.theme.LocalReducedMotion
+import com.example.ui.theme.LocalZippColors
 import com.example.ui.theme.ZippOrange
 import com.example.util.ZippFormatters
 import kotlinx.coroutines.delay
@@ -89,9 +88,11 @@ fun TrackingScreen(
   onSharePdf: (ShipmentEntity) -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val context = LocalContext.current
+  val palette = LocalZippColors.current
+  val reduced = LocalReducedMotion.current
   var input by remember(activeTracking) { mutableStateOf(activeTracking) }
   var previewTab by remember { mutableIntStateOf(0) }
+  val chipShipments = remember(allShipments) { allShipments.take(6) }
 
   LaunchedEffect(shipment?.trackingNumber, shipment?.labelFormat) {
     if (shipment != null) {
@@ -105,7 +106,7 @@ fun TrackingScreen(
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.spacedBy(16.dp),
   ) {
-    item {
+    item(key = "track_header") {
       Column(modifier = Modifier.fillMaxWidth().widthIn(max = 840.dp)) {
         Text("Śledzenie przesyłki", style = MaterialTheme.typography.headlineLarge)
         Text(
@@ -116,7 +117,7 @@ fun TrackingScreen(
       }
     }
 
-    item {
+    item(key = "track_search") {
       Row(
         modifier = Modifier.fillMaxWidth().widthIn(max = 840.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -139,13 +140,13 @@ fun TrackingScreen(
       }
     }
 
-    if (allShipments.isNotEmpty()) {
-      item {
+    if (chipShipments.isNotEmpty()) {
+      item(key = "track_chips") {
         LazyRow(
           modifier = Modifier.fillMaxWidth().widthIn(max = 840.dp),
           horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          items(allShipments.take(6)) { s ->
+          items(chipShipments, key = { it.trackingNumber }) { s ->
             FilterChip(
               selected = s.trackingNumber == shipment?.trackingNumber,
               onClick = {
@@ -161,30 +162,32 @@ fun TrackingScreen(
     }
 
     if (shipment == null) {
-      item {
-        Surface(
-          modifier = Modifier.fillMaxWidth().widthIn(max = 840.dp),
-          shape = RoundedCornerShape(18.dp),
-          color = MaterialTheme.colorScheme.surface,
-          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        ) {
-          Column(
-            modifier = Modifier.padding(28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+      item(key = "track_empty") {
+        ZippEntrance(delayMs = 40) {
+          Surface(
+            modifier = Modifier.fillMaxWidth().widthIn(max = 840.dp),
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
           ) {
-            Icon(Icons.Outlined.LocalShipping, contentDescription = null, tint = ZippOrange, modifier = Modifier.size(36.dp))
-            Text(
-              if (allShipments.isEmpty()) "Brak przesyłek w bazie"
-              else "Nie znaleziono przesyłki",
-              style = MaterialTheme.typography.titleLarge,
-            )
-            Text(
-              if (allShipments.isEmpty()) "Nadaj pierwszą przesyłkę w zakładce Nadaj, aby śledzić ją tutaj."
-              else "Wpisz numer przesyłki, aby zobaczyć jej status i etykietę.",
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Column(
+              modifier = Modifier.padding(28.dp),
+              horizontalAlignment = Alignment.CenterHorizontally,
+              verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Icon(Icons.Outlined.LocalShipping, contentDescription = null, tint = ZippOrange, modifier = Modifier.size(36.dp))
+              Text(
+                if (allShipments.isEmpty()) "Brak przesyłek w bazie"
+                else "Nie znaleziono przesyłki",
+                style = MaterialTheme.typography.titleLarge,
+              )
+              Text(
+                if (allShipments.isEmpty()) "Nadaj pierwszą przesyłkę w zakładce Nadaj, aby śledzić ją tutaj."
+                else "Wpisz numer przesyłki, aby zobaczyć jej status i etykietę.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
           }
         }
       }
@@ -193,118 +196,117 @@ fun TrackingScreen(
       val method = runCatching { DeliveryMethod.valueOf(shipment.deliveryMethod) }.getOrDefault(DeliveryMethod.COURIER_STANDARD)
       val size = runCatching { ParcelSize.valueOf(shipment.parcelSize) }.getOrDefault(ParcelSize.A)
 
-      item {
-        Surface(
-          modifier = Modifier.fillMaxWidth().widthIn(max = 840.dp),
-          shape = RoundedCornerShape(20.dp),
-          color = MaterialTheme.colorScheme.surface,
-          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        ) {
-          Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.Top,
-            ) {
-              Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                  ZippFormatters.groupTracking(shipment.trackingNumber),
-                  style = MaterialTheme.typography.headlineMedium,
-                )
-                Text(
-                  "${shipment.senderCity} → ${shipment.recipientCity}  ·  ${shipment.destinationCode}",
-                  style = MaterialTheme.typography.bodyMedium,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-              }
-              ShipmentStatusBadge(status = st)
-            }
-
-            val targetProgress = (st.stepOrder.toFloat() / 9f).coerceIn(0.08f, 1f)
-            val animatedProgress by androidx.compose.animation.core.animateFloatAsState(
-              targetValue = targetProgress,
-              animationSpec = androidx.compose.animation.core.tween(450),
-              label = "trackingProgress",
-            )
-            LinearProgressIndicator(
-              progress = { animatedProgress },
-              modifier = Modifier.fillMaxWidth().height(9.dp),
-              color = ZippOrange,
-              trackColor = MaterialTheme.colorScheme.surfaceVariant,
-              strokeCap = StrokeCap.Round,
-            )
-
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-              InfoColumn("Usługa", method.chipPl)
-              InfoColumn("Gabaryt", "${size.code} · ${ZippFormatters.formatKg(shipment.weightKg)}")
-              InfoColumn("Rejon", shipment.regionCode)
-              InfoColumn("Koszt", ZippFormatters.formatPln(shipment.pricePln))
-            }
-
-            Surface(
-              shape = RoundedCornerShape(12.dp),
-              color = MaterialTheme.colorScheme.surfaceVariant,
-              modifier = Modifier.fillMaxWidth(),
-            ) {
-              Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Aktualna lokalizacja", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(shipment.currentLocationText, style = MaterialTheme.typography.titleMedium)
-                if (!shipment.assignedCourierName.isNullOrBlank()) {
+      item(key = "track_summary_${shipment.trackingNumber}") {
+        ZippEntrance(delayMs = 0) {
+          Surface(
+            modifier = Modifier.fillMaxWidth().widthIn(max = 840.dp),
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+          ) {
+            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top,
+              ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                   Text(
-                    "Kurier / rejon: ${shipment.assignedCourierName}",
-                    style = MaterialTheme.typography.bodySmall,
+                    ZippFormatters.groupTracking(shipment.trackingNumber),
+                    style = MaterialTheme.typography.headlineMedium,
+                  )
+                  Text(
+                    "${shipment.senderCity} → ${shipment.recipientCity}  ·  ${shipment.destinationCode}",
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 }
+                ShipmentStatusBadge(status = st, animatePulse = true)
               }
-            }
 
-            val deadline = shipment.pickupDeadlineAt
-            if (shipment.status == ShipmentStatus.DELIVERED.name && deadline != null) {
-              var nowMs by remember(deadline) { mutableLongStateOf(System.currentTimeMillis()) }
-              LaunchedEffect(deadline) {
-                while (true) {
-                  delay(60_000L)
-                  nowMs = System.currentTimeMillis()
-                }
+              val targetProgress = (st.stepOrder.toFloat() / 9f).coerceIn(0.08f, 1f)
+              val animatedProgress by animateFloatAsState(
+                targetValue = targetProgress,
+                animationSpec = tween(if (reduced) 0 else 420),
+                label = "trackingProgress",
+              )
+              LinearProgressIndicator(
+                progress = { animatedProgress },
+                modifier = Modifier.fillMaxWidth().height(9.dp),
+                color = ZippOrange,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                strokeCap = StrokeCap.Round,
+              )
+
+              HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                InfoColumn("Usługa", method.chipPl)
+                InfoColumn("Gabaryt", "${size.code} · ${ZippFormatters.formatKg(shipment.weightKg)}")
+                InfoColumn("Rejon", shipment.regionCode)
+                InfoColumn("Koszt", ZippFormatters.formatPln(shipment.pricePln))
               }
-              val expired = (deadline - nowMs) <= 0L
+
               Surface(
                 shape = RoundedCornerShape(12.dp),
-                color = if (expired) StatusDangerBg else StatusWarningBg,
-                border = BorderStroke(1.dp, (if (expired) StatusDanger else StatusWarning).copy(alpha = 0.45f)),
-                modifier = Modifier.fillMaxWidth().testTag("tracking_locker_countdown"),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier.fillMaxWidth(),
               ) {
-                Row(
-                  modifier = Modifier.padding(12.dp),
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                  Icon(
-                    Icons.Outlined.Schedule,
-                    contentDescription = null,
-                    tint = if (expired) StatusDanger else StatusWarning,
-                    modifier = Modifier.size(22.dp),
-                  )
-                  Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                  Text("Aktualna lokalizacja", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                  Text(shipment.currentLocationText, style = MaterialTheme.typography.titleMedium)
+                  if (!shipment.assignedCourierName.isNullOrBlank()) {
                     Text(
-                      "Odbiór w automacie paczkowym (72 godz.)",
-                      style = MaterialTheme.typography.labelLarge,
-                      fontWeight = FontWeight.Bold,
-                      color = if (expired) StatusDanger else StatusWarning,
-                    )
-                    Text(
-                      ZippFormatters.formatPickupCountdown(deadline, nowMs),
-                      style = MaterialTheme.typography.titleMedium,
-                      color = if (expired) StatusDanger else MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                      "Termin odbioru: ${ZippFormatters.formatDateTime(deadline)}",
+                      "Rejon doręczenia: ${shipment.assignedCourierName}",
                       style = MaterialTheme.typography.bodySmall,
                       color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                  }
+                }
+              }
+
+              val deadline = shipment.pickupDeadlineAt
+              if (shipment.status == ShipmentStatus.DELIVERED.name && deadline != null) {
+                var nowMs by remember(deadline) { mutableLongStateOf(System.currentTimeMillis()) }
+                LaunchedEffect(deadline) {
+                  while (true) {
+                    delay(60_000L)
+                    nowMs = System.currentTimeMillis()
+                  }
+                }
+                val expired = (deadline - nowMs) <= 0L
+                val fg = if (expired) palette.dangerFg else palette.warningFg
+                val bg = if (expired) palette.dangerBg else palette.warningBg
+                Surface(
+                  shape = RoundedCornerShape(12.dp),
+                  color = bg,
+                  border = BorderStroke(1.dp, fg.copy(alpha = 0.45f)),
+                  modifier = Modifier.fillMaxWidth().testTag("tracking_locker_countdown"),
+                ) {
+                  Row(
+                    modifier = Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                  ) {
+                    Icon(Icons.Outlined.Schedule, contentDescription = null, tint = fg, modifier = Modifier.size(22.dp))
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                      Text(
+                        "Odbiór w automacie paczkowym (72 godz.)",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = fg,
+                      )
+                      Text(
+                        ZippFormatters.formatPickupCountdown(deadline, nowMs),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = if (expired) fg else MaterialTheme.colorScheme.onSurface,
+                      )
+                      Text(
+                        "Termin odbioru: ${ZippFormatters.formatDateTime(deadline)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                      )
+                    }
                   }
                 }
               }
@@ -314,78 +316,83 @@ fun TrackingScreen(
       }
 
       // Label Preview + PDF Export
-      item {
-        Surface(
-          modifier = Modifier.fillMaxWidth().widthIn(max = 840.dp),
-          shape = RoundedCornerShape(20.dp),
-          color = MaterialTheme.colorScheme.surface,
-          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        ) {
-          Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Etykieta i kod przesyłki", style = MaterialTheme.typography.titleLarge)
+      item(key = "track_label_${shipment.trackingNumber}") {
+        ZippEntrance(delayMs = 55) {
+          Surface(
+            modifier = Modifier.fillMaxWidth().widthIn(max = 840.dp),
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+          ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+              Text("Etykieta i kod przesyłki", style = MaterialTheme.typography.titleLarge)
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              FilterChip(
-                selected = previewTab == 0,
-                onClick = { previewTab = 0 },
-                label = { Text("Etykieta PDF", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                leadingIcon = { Icon(Icons.Outlined.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                modifier = Modifier.testTag("tracking_tab_label"),
-              )
-              FilterChip(
-                selected = previewTab == 1,
-                onClick = { previewTab = 1 },
-                label = { Text("Kod na paczkę", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                modifier = Modifier.testTag("tracking_tab_qr"),
-              )
-            }
-
-            AnimatedContent(
-              targetState = previewTab,
-              transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(150)) },
-              label = "labelPreviewSwitch",
-            ) { tab ->
-              if (tab == 0) {
-                ZippLabelPreviewCard(shipment = shipment, monoLogo = monoLogo)
-              } else {
-                DigitalCodeBadgeCard(
-                  trackingNumber = shipment.trackingNumber,
-                  digitalCode = shipment.digitalCode,
-                  physicalLabelAttached = shipment.physicalLabelAttached,
+              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                  selected = previewTab == 0,
+                  onClick = { previewTab = 0 },
+                  label = { Text("Etykieta PDF", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                  leadingIcon = { Icon(Icons.Outlined.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                  modifier = Modifier.testTag("tracking_tab_label"),
+                )
+                FilterChip(
+                  selected = previewTab == 1,
+                  onClick = { previewTab = 1 },
+                  label = { Text("Kod na paczkę", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                  leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                  modifier = Modifier.testTag("tracking_tab_qr"),
                 )
               }
-            }
 
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Text("Logo mono (druk termiczny)", style = MaterialTheme.typography.bodySmall)
-              Switch(
-                checked = monoLogo,
-                onCheckedChange = onToggleMonoLogo,
-                modifier = Modifier.testTag("tracking_mono_logo_switch"),
-              )
-            }
-
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-              Button(
-                onClick = { onOpenPdf(shipment) },
-                modifier = Modifier.weight(1f).height(48.dp).testTag("tracking_download_pdf_button"),
-              ) {
-                Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("PDF 100×150", maxLines = 1, overflow = TextOverflow.Ellipsis)
+              AnimatedContent(
+                targetState = previewTab,
+                transitionSpec = {
+                  if (reduced) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                  else fadeIn(tween(200)) togetherWith fadeOut(tween(140))
+                },
+                label = "labelPreviewSwitch",
+              ) { tab ->
+                if (tab == 0) {
+                  ZippLabelPreviewCard(shipment = shipment, monoLogo = monoLogo)
+                } else {
+                  DigitalCodeBadgeCard(
+                    trackingNumber = shipment.trackingNumber,
+                    digitalCode = shipment.digitalCode,
+                    physicalLabelAttached = shipment.physicalLabelAttached,
+                  )
+                }
               }
-              OutlinedButton(
-                onClick = { onSharePdf(shipment) },
-                modifier = Modifier.weight(1f).height(48.dp).testTag("tracking_share_pdf_button"),
+
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
               ) {
-                Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Udostępnij", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("Logo mono (druk termiczny)", style = MaterialTheme.typography.bodySmall)
+                Switch(
+                  checked = monoLogo,
+                  onCheckedChange = onToggleMonoLogo,
+                  modifier = Modifier.testTag("tracking_mono_logo_switch"),
+                )
+              }
+
+              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(
+                  onClick = { onOpenPdf(shipment) },
+                  modifier = Modifier.weight(1f).height(48.dp).testTag("tracking_download_pdf_button"),
+                ) {
+                  Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                  Spacer(Modifier.width(6.dp))
+                  Text("PDF 100×150", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                OutlinedButton(
+                  onClick = { onSharePdf(shipment) },
+                  modifier = Modifier.weight(1f).height(48.dp).testTag("tracking_share_pdf_button"),
+                ) {
+                  Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                  Spacer(Modifier.width(6.dp))
+                  Text("Udostępnij", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
               }
             }
           }
@@ -393,26 +400,28 @@ fun TrackingScreen(
       }
 
       // Vertical History Timeline
-      item {
-        Surface(
-          modifier = Modifier.fillMaxWidth().widthIn(max = 840.dp),
-          shape = RoundedCornerShape(20.dp),
-          color = MaterialTheme.colorScheme.surface,
-          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        ) {
-          Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Historia zdarzeń (${history.size})", style = MaterialTheme.typography.titleLarge)
-            if (history.isEmpty()) {
-              Text("Brak wpisów w historii.", style = MaterialTheme.typography.bodySmall)
-            } else {
-              StatusTimeline(history = history)
+      item(key = "track_history_${shipment.trackingNumber}") {
+        ZippEntrance(delayMs = 100) {
+          Surface(
+            modifier = Modifier.fillMaxWidth().widthIn(max = 840.dp),
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+          ) {
+            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+              Text("Historia zdarzeń (${history.size})", style = MaterialTheme.typography.titleLarge)
+              if (history.isEmpty()) {
+                Text("Brak wpisów w historii.", style = MaterialTheme.typography.bodySmall)
+              } else {
+                StatusTimeline(history = history)
+              }
             }
           }
         }
       }
     }
 
-    item { Spacer(Modifier.height(16.dp)) }
+    item(key = "bottom_spacer") { Spacer(Modifier.height(16.dp)) }
   }
 }
 

@@ -69,8 +69,8 @@ enum class DeliveryMethod(
 ) {
   LOCKER_STANDARD("Automat Zipp 48h", "Standard 48h", "1–2 dni robocze · 72h na odbiór z automatu", 13.99),
   COURIER_STANDARD("Kurier Zipp 48h", "Standard 48h", "1–2 dni robocze", 17.99),
-  LOCKER_EXPRESS("Automat Zipp 24h", "Express 24h", "Następny dzień roboczy · 72h na odbiór z automatu", 21.99, isExpress = true),
-  COURIER_EXPRESS("Kurier Zipp 24h", "Express 24h", "Następny dzień roboczy", 26.99, isExpress = true),
+  LOCKER_EXPRESS("Automat Zipp Express", "Express", "Następny dzień roboczy · 72h na odbiór z automatu", 21.99, isExpress = true),
+  COURIER_EXPRESS("Kurier Zipp Express", "Express", "Następny dzień roboczy", 26.99, isExpress = true),
 }
 
 enum class ParcelSize(
@@ -92,15 +92,19 @@ enum class LabelFormat(val labelPl: String, val descPl: String) {
 
 enum class PaymentMethod(val labelPl: String, val descPl: String, val requiresOnlineCode: Boolean) {
   BLIK("BLIK", "Szybki 6-cyfrowy kod z aplikacji banku", true),
-  CARD("Karta płatnicza", "Visa / Mastercard (tokenizacja)", false),
-  PSC("paysafecard (PSC)", "Kod przedpłacony paysafecard", true),
+  GOOGLE_PAY("Google Pay", "Szybka płatność portfelem Google", false),
+  PAYPAL("PayPal", "Konto PayPal lub karta w portfelu", false),
+  CARD("Karta Visa / Mastercard", "Płatność kartą debetową lub kredytową", false),
+  REVOLUT_PAY("Revolut Pay", "Natychmiastowa płatność z aplikacji Revolut", false),
   TRANSFER_P24("Przelew / Przelewy24", "Szybki przelew bankowy", false),
+  PAYPO("PayPo — zapłać później", "Odroczona płatność do 30 dni", false),
+  PSC("paysafecard (PSC)", "Kod przedpłacony 16-cyfrowy", true),
   CASH_COD("Gotówka / przy nadaniu", "Opłacenie w punkcie lub przy odbiorze", false),
 }
 
 enum class PaymentStatus(val labelPl: String) {
   PENDING("Oczekuje na płatność"),
-  PAID_SANDBOX("Opłacono (tryb testowy)"),
+  PAID_SANDBOX("Opłacono"),
   PAID("Opłacono"),
   PAY_AT_DROPOFF("Płatność przy nadaniu"),
   FAILED("Niepowodzenie płatności"),

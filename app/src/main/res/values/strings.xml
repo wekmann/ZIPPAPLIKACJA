@@ -7,7 +7,6 @@
     <string name="nav_home">Start</string>
     <string name="nav_track">Śledź</string>
     <string name="nav_send">Nadaj</string>
-    <string name="nav_portal">Panel</string>
     <string name="nav_account">Konto</string>
     <string name="action_back">Wstecz</string>
     <string name="action_close">Zamknij</string>
@@ -15,7 +14,6 @@
     <string name="action_cancel">Anuluj</string>
     <string name="action_retry">Spróbuj ponownie</string>
     <string name="action_search">Szukaj</string>
-    <string name="action_scan">Skanuj kod</string>
     <string name="action_print_pdf">Pobierz PDF</string>
     <string name="action_share_pdf">Udostępnij etykietę</string>
     <string name="action_logout">Wyloguj się</string>
@@ -23,8 +21,7 @@
     <string name="action_register">Załóż konto</string>
     <string name="cd_zipp_logo">Logo Zipp</string>
     <string name="cd_hero_banner">Ilustracja miejskiego centrum logistycznego i elektrycznego samochodu dostawczego Zipp</string>
-    <string name="cd_sorting_banner">Ilustracja automatycznej sortowni paczek Zipp</string>
-    <string name="cd_locker_banner">Ilustracja automatu paczkowego i kuriera Zipp</string>
+    <string name="cd_locker_banner">Ilustracja automatu paczkowego Zipp</string>
     <string name="cd_qr_code">Pomocniczy kod QR do skanowania przesyłki</string>
     <string name="cd_barcode">Kod kreskowy Code128 przesyłki</string>
     <string name="cd_notifications">Powiadomienia</string>
