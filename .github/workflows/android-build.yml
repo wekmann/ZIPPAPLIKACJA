@@ -79,7 +79,7 @@ jobs:
             -PzippVersionName="${ZIPP_VERSION_NAME}" \
             -PzippGithubRepo="${{ github.repository }}"
 
-      - name: Przygotuj Zipp.apk, version.json i stronę pobierania
+      - name: Przygotuj ZippKurier.apk, version.json i stronę pobierania
         run: |
           mkdir -p dist dist-site
           APK_PATH="$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' | head -n 1)"
@@ -87,23 +87,25 @@ jobs:
             echo "Nie znaleziono zbudowanego pliku APK!"
             exit 1
           fi
-          cp "$APK_PATH" dist/Zipp.apk
-          APK_BYTES="$(wc -c < dist/Zipp.apk)"
+          cp "$APK_PATH" dist/ZippKurier.apk
+          APK_BYTES="$(wc -c < dist/ZippKurier.apk)"
           APK_MB="$(awk -v b="$APK_BYTES" 'BEGIN { printf "%.1f MB", b / (1024*1024) }')"
 
           cat > dist/version.json <<EOF
           {
             "versionCode": ${ZIPP_VERSION_CODE},
             "versionName": "${ZIPP_VERSION_NAME}",
+            "packageName": "pl.zipp.kurier.app",
+            "apkName": "ZippKurier.apk",
             "sizeLabel": "${APK_MB}",
             "builtAt": "${ZIPP_BUILT_AT}",
-            "apkUrl": "https://github.com/${{ github.repository }}/releases/download/latest/Zipp.apk",
+            "apkUrl": "https://github.com/${{ github.repository }}/releases/download/latest/ZippKurier.apk",
             "releaseUrl": "https://github.com/${{ github.repository }}/releases/tag/latest",
-            "notes": "Nowa wersja Zipp (v${ZIPP_VERSION_NAME}, ${APK_MB}): wbudowany Panel Pracownika i Admina (role Kurier/Sortownia/Admin, baza paczek, podgląd etykiet i usuwanie), tryb jasny/ciemny oraz etykiety PDF 100x150 mm."
+            "notes": "Nowe wydanie Zipp Kurier (v${ZIPP_VERSION_NAME}, ${APK_MB}, pakiet pl.zipp.kurier.app): brak konfliktu ze starszą wersją, wbudowany Panel Pracownika i Admina, motywy Jasny/Ciemny oraz etykiety PDF 100x150 mm."
           }
           EOF
 
-          cp dist/Zipp.apk dist-site/Zipp.apk
+          cp dist/ZippKurier.apk dist-site/ZippKurier.apk
           cp dist/version.json dist-site/version.json
           cp download-site/vercel.json dist-site/vercel.json
           cp download-site/panel.html dist-site/panel.html
@@ -115,27 +117,27 @@ jobs:
             -e "s|__BUILD_DATE__|${ZIPP_BUILT_AT}|g" \
             download-site/index.html > dist-site/index.html
 
-          ls -lh dist/Zipp.apk dist/version.json dist-site/index.html dist-site/Zipp.apk
+          ls -lh dist/ZippKurier.apk dist/version.json dist-site/index.html dist-site/ZippKurier.apk
           cat dist/version.json
 
       - name: Udostępnij plik APK jako artefakt
         uses: actions/upload-artifact@v4
         with:
-          name: zipp-apk
-          path: dist/Zipp.apk
+          name: zipp-kurier-apk
+          path: dist/ZippKurier.apk
 
-      - name: Opublikuj Zipp.apk w GitHub Releases
+      - name: Opublikuj ZippKurier.apk w GitHub Releases
         if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'latest' }}
           target_commitish: ${{ github.sha }}
-          name: ${{ startsWith(github.ref, 'refs/tags/') && format('Zipp {0}', github.ref_name) || format('Zipp v{0}', env.ZIPP_VERSION_NAME) }}
+          name: ${{ startsWith(github.ref, 'refs/tags/') && format('Zipp Kurier {0}', github.ref_name) || format('Zipp Kurier v{0}', env.ZIPP_VERSION_NAME) }}
           body: |
-            Automatycznie zbudowana paczka APK aplikacji Zipp (wersja ${ZIPP_VERSION_NAME}, build ${ZIPP_VERSION_CODE}).
-            Pobierz plik `Zipp.apk` poniżej i zainstaluj / zaktualizuj na telefonie Android.
+            Automatycznie zbudowana paczka APK aplikacji Zipp Kurier (`pl.zipp.kurier.app`, wersja ${ZIPP_VERSION_NAME}, build ${ZIPP_VERSION_CODE}).
+            Pobierz plik `ZippKurier.apk` poniżej i zainstaluj na telefonie Android bez konfliktu ze starszą instalacją.
           files: |
-            dist/Zipp.apk
+            dist/ZippKurier.apk
             dist/version.json
           fail_on_unmatched_files: true
           make_latest: true

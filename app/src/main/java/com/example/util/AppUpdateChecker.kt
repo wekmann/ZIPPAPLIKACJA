@@ -107,7 +107,7 @@ object AppUpdateChecker {
         val vName = obj.optString("versionName", "").ifBlank { "1.0.$vCode" }
         val apkUrl =
           obj.optString("apkUrl", "")
-            .ifBlank { "https://github.com/$slug/releases/download/latest/Zipp.apk" }
+            .ifBlank { "https://github.com/$slug/releases/download/latest/ZippKurier.apk" }
         val releaseUrl =
           obj.optString("releaseUrl", "")
             .ifBlank { "https://github.com/$slug/releases/tag/latest" }

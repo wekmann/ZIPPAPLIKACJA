@@ -1097,6 +1097,7 @@ class ZippRepository(
             currentLocationText = cloud.currentLocationText.ifBlank { cloud.senderCity },
             destinationCode = cloud.destinationCode.ifBlank { ZippFormatters.destinationCode(cloud.recipientCity, cloud.recipientZip) },
             regionCode = cloud.regionCode.ifBlank { ZippFormatters.regionCode(cloud.recipientZip) },
+            assignedCourierName = cloud.assignedCourierName.ifBlank { null },
             pricePln = cloud.pricePln,
             paymentMethod = "BLIK",
             paymentStatus = "PAID",
@@ -1150,10 +1151,13 @@ class ZippRepository(
           )
         }
       } else {
+        val cloudCourier = cloud.assignedCourierName.ifBlank { null }
         val statusChanged = statusEnum.name != existing.status
         val changed =
           statusChanged ||
             cloud.physicalLabelAttached != existing.physicalLabelAttached ||
+            cloudCourier != existing.assignedCourierName ||
+            cloud.notes != existing.notes ||
             (cloud.currentLocationText.isNotBlank() && cloud.currentLocationText != existing.currentLocationText) ||
             (deadlineMs != null && deadlineMs != existing.pickupDeadlineAt)
         if (changed) {
@@ -1162,6 +1166,8 @@ class ZippRepository(
               status = statusEnum.name,
               currentLocationText = cloud.currentLocationText.ifBlank { existing.currentLocationText },
               physicalLabelAttached = cloud.physicalLabelAttached,
+              assignedCourierName = cloudCourier,
+              notes = cloud.notes,
               pickupDeadlineAt = deadlineMs,
               updatedAt = updatedAtMs,
             )

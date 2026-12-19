@@ -1,41 +1,63 @@
 <!DOCTYPE html>
-<html lang="pl">
+<html lang="pl" data-theme="light">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#080B10" />
-  <title>Zipp — Panel Pracownika i Admina</title>
+  <meta name="theme-color" content="#FF5B1F" />
+  <title>Zipp Kurier — Panel Pracownika i Admina</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Roboto+Mono:wght@500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg: #080b10;
-      --surface: #111622;
-      --surface-2: #171f30;
-      --border: rgba(255, 255, 255, 0.11);
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --orange: #ff5b1f;
-      --orange-2: #ff7a45;
-      --orange-soft: rgba(255, 91, 31, 0.15);
-      --success: #22c55e;
-      --success-soft: rgba(34, 197, 94, 0.14);
-      --danger: #ef4444;
-      --danger-soft: rgba(239, 68, 68, 0.14);
-      --info: #38bdf8;
-      --info-soft: rgba(56, 189, 248, 0.14);
-      --warn: #f59e0b;
-      --warn-soft: rgba(245, 158, 11, 0.14);
+      --bg: #F6F4EF;
+      --surface: #FFFFFF;
+      --surface-2: #ECE8DF;
+      --border: #E3DFD5;
+      --text: #101828;
+      --muted: #4A5565;
+      --orange: #FF5B1F;
+      --orange-2: #E04810;
+      --orange-soft: #FFEDE5;
+      --success: #067647;
+      --success-soft: #ECFDF3;
+      --danger: #B42318;
+      --danger-soft: #FEF3F2;
+      --info: #175CD3;
+      --info-soft: #EFF8FF;
+      --warn: #B54708;
+      --warn-soft: #FFFAEB;
+    }
+
+    html[data-theme="dark"] {
+      --bg: #0C111D;
+      --surface: #161D2C;
+      --surface-2: #1E2738;
+      --border: #2D3A52;
+      --text: #F4F6FA;
+      --muted: #98A2B3;
+      --orange: #FF5B1F;
+      --orange-2: #FF9B73;
+      --orange-soft: #3A1A0D;
+      --success: #6CE9A6;
+      --success-soft: #0F2D1F;
+      --danger: #FDA29B;
+      --danger-soft: #381614;
+      --info: #84CAFF;
+      --info-soft: #11243E;
+      --warn: #FDB022;
+      --warn-soft: #34230B;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
     html, body {
       min-height: 100%;
-      background:
-        radial-gradient(960px 520px at 50% -140px, rgba(255, 91, 31, 0.2), transparent 65%),
-        linear-gradient(180deg, #0f1420 0%, var(--bg) 42%, #05070a 100%);
+      background: var(--bg);
       color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      font-family: "Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       line-height: 1.48;
+      transition: background 0.2s ease, color 0.2s ease;
     }
 
     .wrap {
@@ -72,19 +94,20 @@
 
     .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .card {
-      background: linear-gradient(180deg, rgba(23, 31, 48, 0.94) 0%, rgba(14, 19, 30, 0.97) 100%);
+      background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 22px;
       padding: 20px;
       display: flex;
       flex-direction: column;
       gap: 14px;
+      box-shadow: 0 4px 16px rgba(16, 24, 40, 0.04);
     }
 
     .btn {
       appearance: none;
       border: 1px solid var(--border);
-      background: rgba(255, 255, 255, 0.05);
+      background: var(--surface-2);
       color: var(--text);
       font-size: 13.5px;
       font-weight: 700;
@@ -99,23 +122,23 @@
       gap: 8px;
       transition: filter 0.14s ease, background 0.14s ease;
     }
-    .btn:hover { background: rgba(255, 255, 255, 0.1); }
+    .btn:hover { filter: brightness(0.96); }
     .btn-primary {
       border: none;
       background: linear-gradient(135deg, var(--orange) 0%, var(--orange-2) 100%);
       color: #fff;
-      box-shadow: 0 8px 22px rgba(255, 91, 31, 0.3);
+      box-shadow: 0 8px 22px rgba(255, 91, 31, 0.25);
     }
-    .btn-primary:hover { filter: brightness(1.07); }
+    .btn-primary:hover { filter: brightness(1.06); }
     .btn-danger {
-      border-color: rgba(239, 68, 68, 0.45);
+      border-color: rgba(180, 35, 24, 0.35);
       background: var(--danger-soft);
-      color: #fca5a5;
+      color: var(--danger);
     }
     .btn-success {
-      border-color: rgba(34, 197, 94, 0.45);
+      border-color: rgba(6, 118, 71, 0.35);
       background: var(--success-soft);
-      color: #86efac;
+      color: var(--success);
     }
 
     .input, .select {
@@ -124,7 +147,7 @@
       padding: 10px 13px;
       border-radius: 12px;
       border: 1px solid var(--border);
-      background: #0a0d14;
+      background: var(--bg);
       color: var(--text);
       font-size: 14px;
       font-family: inherit;
@@ -143,13 +166,13 @@
       font-size: 11.5px;
       font-weight: 700;
       background: var(--orange-soft);
-      color: #ffb08f;
+      color: var(--orange-2);
       border: 1px solid rgba(255, 91, 31, 0.32);
     }
-    .pill-ok { background: var(--success-soft); color: #86efac; border-color: rgba(34, 197, 94, 0.35); }
-    .pill-info { background: var(--info-soft); color: #7dd3fc; border-color: rgba(56, 189, 248, 0.35); }
-    .pill-danger { background: var(--danger-soft); color: #fca5a5; border-color: rgba(239, 68, 68, 0.35); }
-    .pill-warn { background: var(--warn-soft); color: #fde68a; border-color: rgba(245, 158, 11, 0.35); }
+    .pill-ok { background: var(--success-soft); color: var(--success); border-color: rgba(6, 118, 71, 0.32); }
+    .pill-info { background: var(--info-soft); color: var(--info); border-color: rgba(23, 92, 211, 0.32); }
+    .pill-danger { background: var(--danger-soft); color: var(--danger); border-color: rgba(180, 35, 24, 0.32); }
+    .pill-warn { background: var(--warn-soft); color: var(--warn); border-color: rgba(181, 71, 8, 0.32); }
 
     .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
     .tab-chip {
@@ -189,20 +212,20 @@
     }
     .parcel-card:hover { border-color: var(--orange); transform: translateY(-1px); }
 
-    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .mono { font-family: "Roboto Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
     .muted { color: var(--muted); font-size: 13px; }
     .alert {
       border-radius: 14px;
       padding: 12px 14px;
       font-size: 13.5px;
-      border: 1px solid rgba(245, 158, 11, 0.35);
+      border: 1px solid rgba(181, 71, 8, 0.35);
       background: var(--warn-soft);
-      color: #fde68a;
+      color: var(--warn);
     }
     .alert-danger {
-      border-color: rgba(239, 68, 68, 0.4);
+      border-color: rgba(180, 35, 24, 0.35);
       background: var(--danger-soft);
-      color: #fecaca;
+      color: var(--danger);
     }
 
     .hidden { display: none !important; }
@@ -272,7 +295,7 @@
     .toggle-btn {
       appearance: none;
       border: 1px solid var(--border);
-      background: #0a0d14;
+      background: var(--bg);
       color: var(--muted);
       padding: 8px 12px;
       min-height: 42px;
@@ -284,7 +307,7 @@
     .toggle-btn.on {
       background: var(--orange-soft);
       border-color: var(--orange);
-      color: #ffb08f;
+      color: var(--orange-2);
     }
 
     .toast {
@@ -331,7 +354,8 @@
         </div>
       </div>
       <div class="row">
-        <a class="btn" href="./">Strona pobierania (.apk / iOS)</a>
+        <button type="button" class="btn" id="panel-theme-btn">Motyw: Jasny</button>
+        <a class="btn" href="./">Strona pobierania (APK)</a>
         <button type="button" class="btn hidden" id="btn-signout">Wyloguj</button>
       </div>
     </header>
@@ -438,13 +462,13 @@
 
       <div class="grid-cards" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr));">
         <div class="card" style="padding:14px;">
-          <span class="lbl-k" style="color:#ff9c75;">NADAWCA</span>
+          <span class="lbl-k" style="color:var(--orange-2);">NADAWCA</span>
           <strong id="m-sender-name"></strong>
           <span class="muted" id="m-sender-addr"></span>
           <span class="muted" id="m-sender-contact"></span>
         </div>
         <div class="card" style="padding:14px;">
-          <span class="lbl-k" style="color:#ff9c75;">ODBIORCA</span>
+          <span class="lbl-k" style="color:var(--orange-2);">ODBIORCA</span>
           <strong id="m-recipient-name"></strong>
           <span class="muted" id="m-recipient-addr"></span>
           <span class="muted" id="m-recipient-contact"></span>
@@ -595,6 +619,22 @@
     let unsubUsers = null;
 
     const $ = (id) => document.getElementById(id);
+
+    function applyPanelTheme(theme) {
+      const next = theme === "dark" ? "dark" : "light";
+      document.documentElement.setAttribute("data-theme", next);
+      const btn = $("panel-theme-btn");
+      if (btn) btn.textContent = next === "dark" ? "Motyw: Ciemny" : "Motyw: Jasny";
+    }
+
+    const savedPanelTheme = localStorage.getItem("zipp_web_theme") || "light";
+    applyPanelTheme(savedPanelTheme);
+    $("panel-theme-btn").addEventListener("click", () => {
+      const cur = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+      const next = cur === "dark" ? "light" : "dark";
+      localStorage.setItem("zipp_web_theme", next);
+      applyPanelTheme(next);
+    });
 
     function showToast(msg) {
       const el = $("toast");
@@ -1053,6 +1093,7 @@
 
     $("m-save-status-btn").addEventListener("click", async () => {
       if (!selectedShipmentId) return;
+      const currentItem = shipments.find((item) => (item.trackingNumber || item.id) === selectedShipmentId);
       const newStatus = $("m-status-select").value;
       const loc = ($("m-location-input").value || "Zipp").trim().slice(0, 180);
       const courier = ($("m-courier-input").value || "").trim().slice(0, 120);
@@ -1063,10 +1104,13 @@
           currentLocationText: loc || "Zipp",
           updatedAt: serverTimestamp(),
         };
+        if (newStatus === "DELIVERED" && currentItem && String(currentItem.deliveryMethod || "").startsWith("LOCKER")) {
+          patch.pickupDeadlineAtMs = Math.floor(Date.now() + 72 * 3600 * 1000);
+        }
         if (hasAdminAccess()) {
           patch.assignedCourierName = courier;
           patch.notes = notes;
-        } else if (hasSortingAccess()) {
+        } else if (hasSortingAccess() && SORTING_ALLOWED.has(newStatus) && courier !== (currentItem?.assignedCourierName || "")) {
           patch.assignedCourierName = courier;
         }
         await updateDoc(doc(db, "shipments", selectedShipmentId), patch);
@@ -1127,18 +1171,27 @@
         if (err.code === "auth/unauthorized-domain") {
           const box = $("domain-fix-box");
           clearEl(box);
-          box.appendChild(document.createTextNode(
-            "Aby logowanie Google działało na tej domenie Vercel (" + window.location.hostname +
-            "), dodaj ją raz w Firebase Authentication → Settings → Authorized domains: "
-          ));
-          const link = mkEl("a", "", "Otwórz ustawienia Firebase");
+          const host = window.location.hostname;
+          const stepText = mkEl("div", "",
+            "Aby logowanie Google działało na tej domenie (" + host + "), dodaj ją raz w Firebase Console → Authentication → Settings → Authorized domains → Add domain:"
+          );
+          box.appendChild(stepText);
+          const actions = mkEl("div", "row");
+          actions.style.marginTop = "10px";
+          const copyDom = mkEl("button", "btn btn-primary", "1. Kopiuj: " + host);
+          copyDom.type = "button";
+          copyDom.addEventListener("click", () => {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(host).then(() => showToast("Skopiowano domenę: " + host));
+            }
+          });
+          const link = mkEl("a", "btn", "2. Otwórz ustawienia Firebase");
           link.href = "https://console.firebase.google.com/project/darek-dareczek/authentication/settings";
           link.target = "_blank";
           link.rel = "noopener";
-          link.style.color = "#ffffff";
-          link.style.fontWeight = "700";
-          link.style.textDecoration = "underline";
-          box.appendChild(link);
+          actions.appendChild(copyDom);
+          actions.appendChild(link);
+          box.appendChild(actions);
           box.classList.remove("hidden");
         }
       }

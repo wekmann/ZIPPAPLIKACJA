@@ -13,7 +13,7 @@ android {
   compileSdk { version = release(37) { minorApiLevel = 0 } }
 
   defaultConfig {
-    applicationId = "com.aistudio.zippcourier.kxrqvn"
+    applicationId = "pl.zipp.kurier.app"
     minSdk = 24
     targetSdk = 37
     val ciVersionCode = (project.findProperty("zippVersionCode") as String?)?.toIntOrNull()?.coerceAtLeast(1) ?: 1

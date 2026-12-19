@@ -1,64 +1,83 @@
 <!DOCTYPE html>
-<html lang="pl">
+<html lang="pl" data-theme="light">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#080B10" />
-  <title>Zipp — Pobierz aplikację kurierską (Android &amp; iOS)</title>
-  <meta name="description" content="Oficjalne centrum pobierania Zipp. Pobierz Zipp na Androida (.apk) lub dodaj Zipp WebApp na iPhone'a (iOS). Nadawanie paczek w 60s, etykiety PDF 100x150 mm, kod 9 cyfr i Panel Pracownika / Admina." />
+  <meta name="theme-color" content="#FF5B1F" />
+  <title>Zipp Kurier — Pobierz aplikację (Android &amp; iOS)</title>
+  <meta name="description" content="Pobierz najnowszą aplikację Zipp Kurier (ZippKurier.apk, pakiet pl.zipp.kurier.app) na Androida lub iOS. Nadawanie w 60 sekund, etykiety 100x150 mm, kod 9 cyfr i Panel Pracownika / Admina." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Roboto+Mono:wght@500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg: #080b10;
-      --surface: #111622;
-      --surface-2: #171f30;
-      --border: rgba(255, 255, 255, 0.1);
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --orange: #ff5b1f;
-      --orange-2: #ff7a45;
-      --orange-soft: rgba(255, 91, 31, 0.14);
-      --success: #22c55e;
-      --success-soft: rgba(34, 197, 94, 0.14);
-      --info: #38bdf8;
-      --info-soft: rgba(56, 189, 248, 0.12);
-      --warn: #f59e0b;
-      --warn-soft: rgba(245, 158, 11, 0.12);
+      --bg: #F6F4EF;
+      --surface: #FFFFFF;
+      --surface-alt: #ECE8DF;
+      --border: #E3DFD5;
+      --text: #101828;
+      --muted: #4A5565;
+      --orange: #FF5B1F;
+      --orange-dark: #E04810;
+      --orange-soft: #FFEDE5;
+      --success-fg: #067647;
+      --success-bg: #ECFDF3;
+      --info-fg: #175CD3;
+      --info-bg: #EFF8FF;
+      --shadow: 0 12px 32px rgba(16, 24, 40, 0.08);
     }
 
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
+    html[data-theme="dark"] {
+      --bg: #0C111D;
+      --surface: #161D2C;
+      --surface-alt: #1E2738;
+      --border: #2D3A52;
+      --text: #F4F6FA;
+      --muted: #98A2B3;
+      --orange: #FF5B1F;
+      --orange-dark: #FF9B73;
+      --orange-soft: #3A1A0D;
+      --success-fg: #6CE9A6;
+      --success-bg: #0F2D1F;
+      --info-fg: #84CAFF;
+      --info-bg: #11243E;
+      --shadow: 0 16px 38px rgba(0, 0, 0, 0.42);
     }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
 
     html, body {
       min-height: 100%;
-      background:
-        radial-gradient(980px 520px at 50% -140px, rgba(255, 91, 31, 0.24), transparent 65%),
-        radial-gradient(700px 420px at 92% 20%, rgba(56, 189, 248, 0.09), transparent 60%),
-        linear-gradient(180deg, #0f1420 0%, var(--bg) 42%, #05070a 100%);
+      background: var(--bg);
       color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      font-family: "Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       -webkit-font-smoothing: antialiased;
-      line-height: 1.5;
+      line-height: 1.48;
+      transition: background 0.2s ease, color 0.2s ease;
     }
 
     .container {
       width: 100%;
       max-width: 980px;
       margin: 0 auto;
-      padding: 24px 18px 60px;
+      padding: 20px 16px 56px;
       display: flex;
       flex-direction: column;
-      gap: 26px;
+      gap: 20px;
     }
 
+    /* Zipp App Top Bar */
     .topbar {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
       flex-wrap: wrap;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 14px 18px;
+      box-shadow: var(--shadow);
     }
 
     .brand {
@@ -68,73 +87,65 @@
     }
 
     .logo-box {
-      width: 50px;
-      height: 50px;
-      border-radius: 15px;
-      background: linear-gradient(145deg, var(--orange-2) 0%, #df440e 100%);
+      width: 46px;
+      height: 46px;
+      border-radius: 14px;
+      background: var(--orange);
       display: grid;
       place-items: center;
-      box-shadow: 0 10px 28px rgba(255, 91, 31, 0.36);
+      box-shadow: 0 8px 20px rgba(255, 91, 31, 0.28);
       flex-shrink: 0;
     }
 
     .brand-name {
-      font-size: 25px;
-      font-weight: 800;
+      font-size: 22px;
+      font-weight: 700;
       letter-spacing: -0.02em;
       line-height: 1.05;
     }
 
     .brand-sub {
-      font-size: 13px;
+      font-size: 12.5px;
       color: var(--muted);
     }
 
     .top-actions {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
       flex-wrap: wrap;
     }
 
-    .live-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      padding: 7px 12px;
+    .theme-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
       border-radius: 999px;
-      background: var(--success-soft);
-      border: 1px solid rgba(34, 197, 94, 0.32);
-      color: #86efac;
+      padding: 8px 13px;
+      min-height: 40px;
+      font-family: inherit;
       font-size: 12.5px;
-      font-weight: 700;
-    }
-
-    .live-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: var(--success);
-      box-shadow: 0 0 10px var(--success);
+      font-weight: 600;
+      cursor: pointer;
     }
 
     .portal-pill {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 7px 13px;
+      padding: 8px 14px;
+      min-height: 40px;
       border-radius: 999px;
       background: var(--orange-soft);
-      border: 1px solid rgba(255, 91, 31, 0.4);
-      color: #ffb08f;
+      border: 1px solid rgba(255, 91, 31, 0.35);
+      color: var(--orange-dark);
       text-decoration: none;
-      font-size: 12.5px;
+      font-size: 13px;
       font-weight: 700;
-      transition: filter 0.15s ease;
     }
 
-    .portal-pill:hover { filter: brightness(1.12); }
-
+    /* Hero App Layout */
     .hero-grid {
       display: grid;
       grid-template-columns: 1fr;
@@ -143,54 +154,85 @@
 
     @media (min-width: 820px) {
       .hero-grid {
-        grid-template-columns: 1.18fr 0.82fr;
-        align-items: stretch;
+        grid-template-columns: 1.15fr 0.85fr;
+        align-items: start;
       }
     }
 
-    .card {
-      background: linear-gradient(180deg, rgba(23, 31, 48, 0.94) 0%, rgba(14, 19, 30, 0.97) 100%);
+    .app-card {
+      background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 26px;
-      padding: 24px;
-      box-shadow: 0 24px 54px rgba(0, 0, 0, 0.48);
+      border-radius: 24px;
+      overflow: hidden;
+      box-shadow: var(--shadow);
       display: flex;
       flex-direction: column;
-      gap: 16px;
     }
 
-    .kicker {
+    .accent-strip {
+      height: 6px;
+      width: 100%;
+      background: linear-gradient(90deg, var(--orange) 0%, #FF8F4A 100%);
+    }
+
+    .app-card-body {
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+    }
+
+    .badge-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .status-pill {
       display: inline-flex;
-      align-self: flex-start;
+      align-items: center;
+      gap: 6px;
       padding: 5px 11px;
       border-radius: 999px;
-      background: var(--orange-soft);
-      border: 1px solid rgba(255, 91, 31, 0.35);
-      color: #ff9c75;
       font-size: 12px;
       font-weight: 700;
-      letter-spacing: 0.02em;
+      background: var(--success-bg);
+      color: var(--success-fg);
+    }
+
+    .pkg-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-family: "Roboto Mono", monospace;
+      font-size: 11.5px;
+      font-weight: 700;
+      background: var(--orange-soft);
+      color: var(--orange-dark);
     }
 
     h1 {
-      font-size: clamp(27px, 4.4vw, 39px);
-      font-weight: 800;
-      line-height: 1.12;
+      font-size: clamp(26px, 4.2vw, 35px);
+      font-weight: 700;
+      line-height: 1.14;
       letter-spacing: -0.025em;
     }
 
     .lead {
-      font-size: 15.5px;
-      color: #cbd5e1;
+      font-size: 15px;
+      color: var(--muted);
     }
 
+    /* Segmented toggle identical to OnboardingAuthScreen */
     .platform-tabs {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 6px;
-      padding: 5px;
-      border-radius: 16px;
-      background: #0a0d14;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 999px;
+      background: var(--surface-alt);
       border: 1px solid var(--border);
     }
 
@@ -199,22 +241,18 @@
       border: none;
       background: transparent;
       color: var(--muted);
+      font-family: inherit;
       font-size: 14px;
       font-weight: 700;
-      padding: 12px 10px;
-      border-radius: 12px;
+      min-height: 44px;
+      border-radius: 999px;
       cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
       transition: background 0.16s ease, color 0.16s ease;
     }
 
     .tab-btn.active {
-      background: linear-gradient(135deg, var(--orange) 0%, var(--orange-2) 100%);
-      color: #ffffff;
-      box-shadow: 0 6px 18px rgba(255, 91, 31, 0.32);
+      background: var(--orange);
+      color: #FFFFFF;
     }
 
     .meta-grid {
@@ -224,10 +262,10 @@
     }
 
     .meta-item {
-      background: rgba(10, 13, 18, 0.72);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: var(--bg);
+      border: 1px solid var(--border);
       border-radius: 14px;
-      padding: 10px;
+      padding: 10px 12px;
       display: flex;
       flex-direction: column;
       gap: 2px;
@@ -235,8 +273,8 @@
 
     .meta-label {
       font-size: 11px;
+      font-weight: 600;
       text-transform: uppercase;
-      letter-spacing: 0.04em;
       color: var(--muted);
     }
 
@@ -255,27 +293,22 @@
       justify-content: center;
       gap: 10px;
       width: 100%;
-      min-height: 58px;
-      padding: 15px 20px;
-      border-radius: 16px;
-      background: linear-gradient(135deg, var(--orange) 0%, var(--orange-2) 100%);
-      color: #ffffff;
+      min-height: 56px;
+      padding: 14px 20px;
+      border-radius: 999px;
+      background: var(--orange);
+      color: #FFFFFF;
       text-decoration: none;
+      font-family: inherit;
       font-size: 16px;
-      font-weight: 800;
-      letter-spacing: -0.01em;
-      box-shadow: 0 12px 30px rgba(255, 91, 31, 0.38);
-      transition: transform 0.14s ease, filter 0.14s ease;
+      font-weight: 700;
+      box-shadow: 0 10px 24px rgba(255, 91, 31, 0.28);
       cursor: pointer;
+      transition: background 0.14s ease, transform 0.12s ease;
     }
 
-    .download-btn:hover { filter: brightness(1.06); }
+    .download-btn:hover { background: #E94B10; }
     .download-btn:active { transform: scale(0.985); }
-
-    .ios-primary-btn {
-      background: linear-gradient(135deg, #0284c7 0%, #38bdf8 100%);
-      box-shadow: 0 12px 30px rgba(56, 189, 248, 0.28);
-    }
 
     .secondary-row {
       display: grid;
@@ -283,7 +316,7 @@
       gap: 8px;
     }
 
-    .ghost-btn {
+    .outline-btn {
       appearance: none;
       display: flex;
       align-items: center;
@@ -291,50 +324,17 @@
       gap: 6px;
       min-height: 48px;
       padding: 10px 12px;
-      border-radius: 13px;
-      background: rgba(255, 255, 255, 0.04);
+      border-radius: 999px;
+      background: transparent;
       border: 1px solid var(--border);
       color: var(--text);
       text-decoration: none;
+      font-family: inherit;
       font-size: 13.5px;
       font-weight: 600;
       cursor: pointer;
-      transition: background 0.15s ease;
     }
-
-    .ghost-btn:hover { background: rgba(255, 255, 255, 0.09); }
-
-    .ios-box {
-      background: var(--info-soft);
-      border: 1px solid rgba(56, 189, 248, 0.32);
-      border-radius: 16px;
-      padding: 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .ios-badge {
-      display: inline-flex;
-      align-self: flex-start;
-      padding: 4px 10px;
-      border-radius: 999px;
-      background: rgba(56, 189, 248, 0.18);
-      color: #7dd3fc;
-      font-size: 12px;
-      font-weight: 700;
-    }
-
-    .ios-title {
-      font-size: 16px;
-      font-weight: 700;
-      color: #e0f2fe;
-    }
-
-    .ios-text {
-      font-size: 13.5px;
-      color: #bae6fd;
-    }
+    .outline-btn:hover { background: var(--surface-alt); }
 
     .notes-box {
       background: var(--orange-soft);
@@ -342,87 +342,93 @@
       border-radius: 14px;
       padding: 12px 14px;
       font-size: 13.5px;
-      color: #fed7aa;
+      color: var(--orange-dark);
     }
 
-    .hint-line {
-      font-size: 12.5px;
-      color: var(--muted);
-      text-align: center;
-    }
-
-    .steps-list {
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-    }
-
-    .step {
-      display: flex;
-      align-items: flex-start;
-      gap: 12px;
-    }
-
-    .step-num {
-      width: 28px;
-      height: 28px;
-      border-radius: 9px;
-      background: var(--orange-soft);
-      color: #ff9c75;
-      font-size: 13.5px;
-      font-weight: 800;
-      display: grid;
-      place-items: center;
-      flex-shrink: 0;
-    }
-
-    .step-title {
-      font-size: 14px;
-      font-weight: 700;
-      color: var(--text);
-      margin-bottom: 2px;
-    }
-
-    .step-desc {
-      font-size: 13px;
-      color: var(--muted);
-    }
-
-    .warn-card {
-      background: var(--warn-soft);
-      border: 1px solid rgba(245, 158, 11, 0.34);
+    .ios-box {
+      background: var(--info-bg);
+      border: 1px solid rgba(23, 92, 211, 0.22);
       border-radius: 16px;
       padding: 14px;
-      font-size: 13px;
-      color: #fde68a;
       display: flex;
       flex-direction: column;
       gap: 6px;
+      color: var(--info-fg);
+      font-size: 13.5px;
     }
 
-    .warn-card strong { color: #fef3c7; }
+    /* Authentic Zipp 100x150 mm Label Mockup Card inside App Preview */
+    .label-card-shell {
+      background: #FFFFFF;
+      color: #000000;
+      border-radius: 10px;
+      padding: 10px;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+    }
 
-    .section-head {
+    .label-border {
+      border: 2px solid #000000;
+      font-family: "Barlow Condensed", Arial, sans-serif;
+    }
+
+    .lbl-row {
       display: flex;
-      flex-direction: column;
-      gap: 4px;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 8px;
+      border-bottom: 1.5px solid #000000;
+      gap: 8px;
+    }
+    .lbl-row:last-child { border-bottom: none; }
+    .lbl-k { font-size: 10px; font-weight: 700; color: #333; letter-spacing: 0.04em; }
+    .lbl-big { font-size: 22px; font-weight: 700; line-height: 1.05; color: #000; }
+    .lbl-chip {
+      background: #000;
+      color: #fff;
+      padding: 2px 7px;
+      border-radius: 3px;
+      font-size: 11px;
+      font-weight: 700;
+      display: inline-block;
+    }
+    .barcode-bars {
+      height: 36px;
+      width: 100%;
+      background: repeating-linear-gradient(
+        90deg,
+        #000 0px, #000 2px,
+        #fff 2px, #fff 4px,
+        #000 4px, #000 7px,
+        #fff 7px, #fff 8px,
+        #000 8px, #000 9px,
+        #fff 9px, #fff 12px
+      );
     }
 
-    .section-head h2 {
-      font-size: clamp(21px, 3vw, 27px);
-      font-weight: 800;
-      letter-spacing: -0.02em;
+    .steps-list { display: flex; flex-direction: column; gap: 10px; }
+    .step-item {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
     }
-
-    .section-head p {
-      font-size: 14.5px;
-      color: var(--muted);
+    .step-num {
+      width: 24px;
+      height: 24px;
+      border-radius: 999px;
+      background: var(--orange);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      margin-top: 2px;
     }
 
     .features-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-      gap: 14px;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 12px;
     }
 
     .feature-card {
@@ -432,72 +438,32 @@
       padding: 18px;
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 6px;
     }
 
-    .feat-icon {
-      width: 40px;
-      height: 40px;
-      border-radius: 12px;
+    .feat-tag {
+      display: inline-flex;
+      align-self: flex-start;
+      padding: 4px 9px;
+      border-radius: 8px;
       background: var(--orange-soft);
-      color: var(--orange-2);
-      display: grid;
-      place-items: center;
-      font-size: 18px;
-      font-weight: 800;
-    }
-
-    .feat-title {
-      font-size: 16px;
+      color: var(--orange-dark);
+      font-size: 11.5px;
       font-weight: 700;
     }
 
-    .feat-desc {
-      font-size: 13.5px;
-      color: var(--muted);
-    }
-
-    .hub-strip {
-      background: linear-gradient(135deg, rgba(255, 91, 31, 0.14) 0%, rgba(17, 22, 34, 0.96) 65%);
-      border: 1px solid rgba(255, 91, 31, 0.36);
-      border-radius: 22px;
-      padding: 20px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-
-    .hub-links {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 10px;
-    }
-
-    .hub-link-card {
-      background: rgba(8, 11, 16, 0.72);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 12px 14px;
-      text-decoration: none;
-      color: var(--text);
-      display: flex;
-      flex-direction: column;
-      gap: 3px;
-      transition: border-color 0.15s ease;
-    }
-
-    .hub-link-card:hover { border-color: var(--orange); }
-    .hub-link-title { font-size: 14px; font-weight: 700; color: #ff9c75; }
-    .hub-link-url { font-size: 12px; color: var(--muted); word-break: break-all; }
+    .feat-title { font-size: 16px; font-weight: 700; }
+    .feat-desc { font-size: 13.5px; color: var(--muted); }
 
     .hidden { display: none !important; }
+    .hint-line { font-size: 12px; color: var(--muted); text-align: center; }
 
     .footer {
       text-align: center;
       font-size: 12.5px;
-      color: #64748b;
-      padding-top: 8px;
-      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      color: var(--muted);
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
     }
   </style>
 </head>
@@ -506,233 +472,208 @@
     <header class="topbar">
       <div class="brand">
         <div class="logo-box" aria-hidden="true">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
             <path d="M5 7H17.5L9.5 17H19" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
             <circle cx="19" cy="7" r="2" fill="#FFFFFF" />
           </svg>
         </div>
         <div>
-          <div class="brand-name">Zipp</div>
-          <div class="brand-sub">Oficjalne centrum pobierania · Android &amp; iOS</div>
+          <div class="brand-name">Zipp Kurier</div>
+          <div class="brand-sub">Przesyłki z prędkością miasta</div>
         </div>
       </div>
+
       <div class="top-actions">
-        <div class="live-pill">
-          <span class="live-dot"></span>
-          <span id="os-detected-label">Gotowa do pobrania</span>
-        </div>
-        <a class="portal-pill" href="./panel">
-          <span>Panel Pracownika i Admina</span>
-        </a>
+        <button type="button" class="theme-btn" id="theme-toggle-btn">Motyw: Jasny</button>
+        <a class="portal-pill" href="./panel">Panel Pracownika / Admina</a>
       </div>
     </header>
 
     <section class="hero-grid">
-      <div class="card">
-        <span class="kicker">Dystrybucja bezpośrednia · Najnowsza paczka Zipp</span>
-        <h1>Pobierz aplikację Zipp na swój telefon</h1>
-        <p class="lead">
-          Wybierz system poniżej, aby pobrać instalator na <strong>Androida (.apk)</strong> albo pakiet startowy <strong>iPhone (iOS)</strong>. Aplikacja zawiera także wbudowany <strong>Panel Pracownika i Admina</strong>.
-        </p>
+      <!-- LEFT CARD: DOWNLOAD IN APP STYLE -->
+      <div class="app-card">
+        <div class="accent-strip"></div>
+        <div class="app-card-body">
+          <div class="badge-row">
+            <span class="status-pill" id="os-detected-label">Gotowa do pobrania</span>
+            <span class="pkg-pill">Nowy ID: pl.zipp.kurier.app</span>
+          </div>
 
-        <div class="platform-tabs" role="tablist" aria-label="Wybierz system telefonu">
-          <button type="button" class="tab-btn active" id="tab-android" role="tab" aria-selected="true">
-            <span>Android (.apk)</span>
-          </button>
-          <button type="button" class="tab-btn" id="tab-ios" role="tab" aria-selected="false">
-            <span>iPhone (iOS)</span>
-          </button>
-        </div>
+          <h1>Zainstaluj nową aplikację Zipp Kurier</h1>
+          <p class="lead">
+            Nowy pakiet <strong>ZippKurier.apk</strong> ma zmienioną nazwę i identyfikator — instaluje się czysto bez konfliktu ze starszą wersją i łączy z tą samą bazą danych w chmurze.
+          </p>
 
-        <!-- ANDROID PANEL -->
-        <div id="panel-android" style="display:flex;flex-direction:column;gap:14px;">
-          <div class="meta-grid">
-            <div class="meta-item">
-              <span class="meta-label">Wersja</span>
-              <span class="meta-val" id="ver-label">__ZIPP_VERSION_NAME__</span>
+          <div class="platform-tabs" role="tablist" aria-label="Wybierz system">
+            <button type="button" class="tab-btn active" id="tab-android" role="tab" aria-selected="true">Android (APK)</button>
+            <button type="button" class="tab-btn" id="tab-ios" role="tab" aria-selected="false">iPhone (iOS)</button>
+          </div>
+
+          <!-- ANDROID -->
+          <div id="panel-android" style="display:flex;flex-direction:column;gap:12px;">
+            <div class="meta-grid">
+              <div class="meta-item">
+                <span class="meta-label">Plik</span>
+                <span class="meta-val">ZippKurier.apk</span>
+              </div>
+              <div class="meta-item">
+                <span class="meta-label">Wersja</span>
+                <span class="meta-val" id="ver-label">__ZIPP_VERSION_NAME__</span>
+              </div>
+              <div class="meta-item">
+                <span class="meta-label">Rozmiar</span>
+                <span class="meta-val" id="size-label">__APK_SIZE_LABEL__</span>
+              </div>
             </div>
-            <div class="meta-item">
-              <span class="meta-label">System</span>
-              <span class="meta-val">Android 7+</span>
-            </div>
-            <div class="meta-item">
-              <span class="meta-label">Rozmiar</span>
-              <span class="meta-val" id="size-label">__APK_SIZE_LABEL__</span>
+
+            <a id="download-btn" class="download-btn" href="./ZippKurier.apk" download="ZippKurier.apk">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M12 3V15M12 15L7 10M12 15L17 10" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+                <path d="M4 17V19C4 20.1 4.9 21 6 21H18C19.1 21 20 20.1 20 19V17" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" />
+              </svg>
+              <span id="btn-label">Pobierz ZippKurier.apk na Androida</span>
+            </a>
+
+            <div class="notes-box" id="release-notes">
+              Nowy identyfikator pakietu (pl.zipp.kurier.app), wbudowany Panel Pracownika i Admina (role łączone Sortownia + Kurier, baza paczek, usuwanie), motywy Jasny/Ciemny oraz etykiety 100×150 mm.
             </div>
           </div>
 
-          <a
-            id="download-btn"
-            class="download-btn"
-            href="./Zipp.apk"
-            download="Zipp.apk"
-          >
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path d="M12 3V15M12 15L7 10M12 15L17 10" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
-              <path d="M4 17V19C4 20.1 4.9 21 6 21H18C19.1 21 20 20.1 20 19V17" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" />
-            </svg>
-            <span id="btn-label">Pobierz Zipp na Androida (.apk)</span>
-          </a>
+          <!-- iOS -->
+          <div id="panel-ios" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+            <div class="ios-box">
+              <strong>Zipp na iPhone / iPad (iOS)</strong>
+              <span>iOS nie otwiera plików .apk bezpośrednio. Pobierz plik konfiguracyjny skrótu aplikacji <strong>ZippKurier-iOS.mobileconfig</strong> na ekran główny lub otwórz Panel Pracownika w Safari.</span>
+            </div>
 
-          <div class="notes-box" id="release-notes">
-            Nowa wersja Zipp: wbudowany Panel Pracownika i Admina (pierwsze logowanie z pustym hasłem, łączone role Kurier + Sortownia, baza paczek, podgląd etykiet i usuwanie), tryb jasny/ciemny oraz etykiety PDF 100×150 mm.
-          </div>
-        </div>
+            <button type="button" id="download-ios-profile-btn" class="download-btn">
+              <span>Pobierz Zipp na iOS (.mobileconfig)</span>
+            </button>
 
-        <!-- iOS PANEL -->
-        <div id="panel-ios" class="hidden" style="display:flex;flex-direction:column;gap:14px;">
-          <div class="ios-box">
-            <span class="ios-badge">Zipp dla iPhone i iPad (iOS)</span>
-            <div class="ios-title">Pobierz profil ikony Zipp (.mobileconfig) lub otwórz online</div>
-            <p class="ios-text">
-              iOS nie instaluje bezpośrednio plików <strong>.apk</strong> bez App Store — dlatego przygotowaliśmy natychmiastowy pakiet startowy <strong>Zipp-iOS.mobileconfig</strong> (dodaje pełnoekranową ikonę Zipp na ekran główny iPhone'a).
-            </p>
+            <a id="download-btn-ios-fallback" class="outline-btn" href="./ZippKurier.apk" download="ZippKurier.apk">
+              <span>Pobierz także ZippKurier.apk (dla Androida)</span>
+            </a>
           </div>
 
-          <button type="button" id="download-ios-profile-btn" class="download-btn ios-primary-btn">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path d="M12 3V15M12 15L7 10M12 15L17 10" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
-              <path d="M4 17V19C4 20.1 4.9 21 6 21H18C19.1 21 20 20.1 20 19V17" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" />
-            </svg>
-            <span>Pobierz Zipp na iOS (.mobileconfig)</span>
-          </button>
+          <div class="secondary-row">
+            <button type="button" class="outline-btn" id="copy-link-btn">
+              <span id="copy-link-label">Kopiuj link strony</span>
+            </button>
+            <a class="outline-btn" href="./panel">
+              <span>Otwórz Panel Web</span>
+            </a>
+          </div>
 
-          <a
-            id="download-btn-ios-fallback"
-            class="ghost-btn"
-            href="./Zipp.apk"
-            download="Zipp.apk"
-          >
-            <span>Pobierz też plik Android (.apk) dla innego telefonu</span>
-          </a>
+          <p class="hint-line" id="updated-at">Aktualizacja: __BUILD_DATE__</p>
         </div>
-
-        <div class="secondary-row">
-          <button type="button" class="ghost-btn" id="copy-link-btn">
-            <span id="copy-link-label">Kopiuj link strony</span>
-          </button>
-          <a class="ghost-btn" href="https://github.com/wekmann/zippaplikacja/releases" target="_blank" rel="noopener">
-            <span>Wszystkie wydania (.apk)</span>
-          </a>
-        </div>
-
-        <p class="hint-line" id="updated-at">Aktualizacja: __BUILD_DATE__</p>
       </div>
 
-      <aside class="card">
-        <h2>Jak zainstalować w 30 sekund</h2>
-        <div class="steps-list" id="steps-android">
-          <div class="step">
-            <div class="step-num">1</div>
-            <div>
-              <div class="step-title">Pobierz plik Zipp.apk</div>
-              <div class="step-desc">Kliknij pomarańczowy przycisk powyżej — telefon zapisze instalator w folderze <em>Pobrane</em>.</div>
-            </div>
+      <!-- RIGHT CARD: LIVE IN-APP PREVIEW + INSTALL GUIDE -->
+      <aside class="app-card">
+        <div class="accent-strip"></div>
+        <div class="app-card-body">
+          <div class="badge-row" style="justify-content:space-between;">
+            <strong style="font-size:16px;">Podgląd etykiety z aplikacji</strong>
+            <span class="status-pill">W doręczeniu</span>
           </div>
-          <div class="step">
-            <div class="step-num">2</div>
-            <div>
-              <div class="step-title">Zezwól na instalację</div>
-              <div class="step-desc">Otwórz <strong>Zipp.apk</strong>, włącz zgodę dla przeglądarki w ustawieniach i dotknij <strong>Zainstaluj</strong>.</div>
-            </div>
-          </div>
-          <div class="step">
-            <div class="step-num">3</div>
-            <div>
-              <div class="step-title">Strefa Pracownika i Admina</div>
-              <div class="step-desc">W samej aplikacji kliknij <strong>Panel Pracownika / Admina</strong> na ekranie startowym lub w zakładce <em>Konto</em>. Admin ustawia hasło przy 1. wejściu.</div>
-            </div>
-          </div>
-        </div>
 
-        <div class="warn-card">
-          <strong>Błąd „Konflikt z istniejącym pakietem”?</strong>
-          <span>Jeśli wcześniej instalowałeś Zipp z innego źródła (np. w drugim profilu użytkownika telefonu), usuń starą kopię w <em>Ustawienia → Aplikacje → Zipp → menu (⋮) → Odinstaluj dla wszystkich użytkowników</em> i zainstaluj ponownie z tej strony.</span>
+          <div class="label-card-shell" aria-label="Podgląd etykiety Zipp 100 na 150 mm">
+            <div class="label-border">
+              <div class="lbl-row">
+                <div>
+                  <div class="lbl-k">REJON</div>
+                  <div class="lbl-big">PL0</div>
+                </div>
+                <div style="text-align:center;">
+                  <div style="font-weight:700;font-size:18px;letter-spacing:-0.02em;color:#FF5B1F;">ZIPP</div>
+                  <span class="lbl-chip">EXPRESS</span>
+                </div>
+                <div style="text-align:right;">
+                  <div class="lbl-k">DESTYNACJA</div>
+                  <div class="lbl-big">WAW-01</div>
+                </div>
+              </div>
+              <div class="lbl-row">
+                <div><div class="lbl-k">POBRANIE</div><strong>brak</strong></div>
+                <div><div class="lbl-k">GAB.</div><span class="lbl-chip">A</span></div>
+                <div style="text-align:right;"><div class="lbl-k">WAGA</div><strong>1.5 kg</strong></div>
+              </div>
+              <div class="lbl-row">
+                <div>
+                  <div class="lbl-k">ODBIORCA</div>
+                  <div class="lbl-big" style="font-size:19px;">Anna Kowalska</div>
+                  <div style="font-size:13px;">ul. Prosta 12 · 00-838 Warszawa</div>
+                </div>
+              </div>
+              <div class="lbl-row" style="flex-direction:column;align-items:stretch;gap:4px;">
+                <div class="barcode-bars"></div>
+                <div style="font-family:'Roboto Mono',monospace;font-size:12px;font-weight:700;text-align:center;">
+                  9100 4820 1938 4712
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="steps-list">
+            <div class="step-item">
+              <div class="step-num">1</div>
+              <div style="font-size:13px;">Kliknij <strong>Pobierz ZippKurier.apk</strong> powyżej i otwórz pobrany plik.</div>
+            </div>
+            <div class="step-item">
+              <div class="step-num">2</div>
+              <div style="font-size:13px;">Zezwól przeglądarce na instalację i kliknij <strong>Zainstaluj</strong> (nie gryzie się ze starą wersją).</div>
+            </div>
+            <div class="step-item">
+              <div class="step-num">3</div>
+              <div style="font-size:13px;">Zarówno ta aplikacja, jak i <strong>Panel Web (/panel)</strong> korzystają z tej samej bazy przesyłek w chmurze.</div>
+            </div>
+          </div>
         </div>
       </aside>
     </section>
 
-    <section class="hub-strip">
-      <div class="section-head">
-        <h2>Obie strony Zipp pod ręką</h2>
-        <p>Bezpośrednie przejście między stroną pobierania aplikacji a webowym Panelem Pracownika i Admina.</p>
-      </div>
-      <div class="hub-links">
-        <a class="hub-link-card" href="./">
-          <span class="hub-link-title">1. Strona pobierania Zipp (Android / iOS)</span>
-          <span class="hub-link-url" id="hub-download-url">/ (aktywna tutaj)</span>
-        </a>
-        <a class="hub-link-card" href="./panel">
-          <span class="hub-link-title">2. Panel Pracownika i Admina (Baza + Role + Etykiety)</span>
-          <span class="hub-link-url" id="hub-panel-url">/panel</span>
-        </a>
-        <a class="hub-link-card" href="https://github.com/wekmann/zippaplikacja/releases/latest" target="_blank" rel="noopener">
-          <span class="hub-link-title">3. Bezpośrednie wydanie APK (GitHub Releases)</span>
-          <span class="hub-link-url">https://github.com/wekmann/zippaplikacja/releases/latest</span>
-        </a>
-      </div>
-    </section>
-
-    <section class="section-head">
-      <h2>Co daje aplikacja Zipp?</h2>
-      <p>Kompletny system dla klientów, kurierów, pracowników sortowni oraz administratorów sieci.</p>
-    </section>
-
     <section class="features-grid">
       <article class="feature-card">
-        <div class="feat-icon">1</div>
-        <div class="feat-title">Nadanie paczki w 60 sekund</div>
-        <div class="feat-desc">Paczka, koperta lub przesyłka niestandardowa, gabaryty A / B / C, automat Zipp lub kurier z autouzupełnianiem adresów.</div>
+        <span class="feat-tag">Nadawanie 60s</span>
+        <div class="feat-title">Paczki, koperty i automaty</div>
+        <div class="feat-desc">Szybkie nadanie kurierem lub do automatu Zipp z gabarytami A/B/C, pobraniem COD i zapisywaniem adresów.</div>
       </article>
-
       <article class="feature-card">
-        <div class="feat-icon">2</div>
-        <div class="feat-title">Etykieta PDF 100×150 lub kod 9 cyfr</div>
-        <div class="feat-desc">Gotowy dokument PDF z kodem Code-128 i QR do druku termicznego albo etykieta cyfrowa pisana markerem na paczce.</div>
+        <span class="feat-tag">Etykieta PDF &amp; 9 cyfr</span>
+        <div class="feat-title">Druk 100×150 lub kod markerem</div>
+        <div class="feat-desc">Gotowy dokument PDF z kodem Code-128 i QR albo 9-cyfrowa etykieta cyfrowa bez użycia drukarki.</div>
       </article>
-
       <article class="feature-card">
-        <div class="feat-icon">3</div>
-        <div class="feat-title">Panel Pracownika i Admina w aplikacji</div>
-        <div class="feat-desc">Admin ustawia hasło przy pierwszym logowaniu, tworzy kurierów, sortownię lub oba uprawnienia naraz, przegląda bazę paczek i etykiety, zmienia statusy i usuwa przesyłki.</div>
-      </article>
-
-      <article class="feature-card">
-        <div class="feat-icon">4</div>
-        <div class="feat-title">Chmura Google + tryb gościa / e-mail</div>
-        <div class="feat-desc">Synchronizacja paczek i powiadomień między telefonami przez Google, a także szybkie lokalne logowanie dowolnym adresem e-mail.</div>
-      </article>
-
-      <article class="feature-card">
-        <div class="feat-icon">5</div>
-        <div class="feat-title">Motywy Jasny, Ciemny i Systemowy</div>
-        <div class="feat-desc">Pełna personalizacja wyglądu w zakładce Konto, wraz z odliczaniem 72 godzin na odbiór przesyłki z automatu paczkowego.</div>
-      </article>
-
-      <article class="feature-card">
-        <div class="feat-icon">6</div>
-        <div class="feat-title">Wszystkie popularne płatności</div>
-        <div class="feat-desc">Obsługa BLIK, Google Pay, PayPal, Visa/Mastercard, Revolut Pay, Przelewy24, PayPo, paysafecard oraz płatności przy odbiorze (COD).</div>
+        <span class="feat-tag">Panel Pracownika / Admina</span>
+        <div class="feat-title">W aplikacji i przez przeglądarkę</div>
+        <div class="feat-desc">Pierwsze logowanie Admina z pustym hasłem, łączone role Kurier + Sortownia, podgląd etykiet, zmiana statusów i usuwanie paczek.</div>
       </article>
     </section>
 
     <footer class="footer">
-      Zipp Courier · repozytorium <strong>wekmann/zippaplikacja</strong> · Dystrybucja Android APK &amp; iOS WebClip
+      Zipp Kurier · pakiet <span style="font-family:'Roboto Mono',monospace;">pl.zipp.kurier.app</span> · repozytorium <strong>wekmann/zippaplikacja</strong>
     </footer>
   </main>
 
   <script>
     (function () {
-      var FALLBACK_APK = "https://github.com/wekmann/zippaplikacja/releases/download/latest/Zipp.apk";
+      var FALLBACK_APK = "https://github.com/wekmann/zippaplikacja/releases/download/latest/ZippKurier.apk";
       var WEB_APP_URL = window.location.origin + "/";
 
-      var hubDlEl = document.getElementById("hub-download-url");
-      var hubPanelEl = document.getElementById("hub-panel-url");
-      if (hubDlEl && window.location.origin && window.location.origin !== "null") {
-        hubDlEl.textContent = window.location.origin + "/";
+      var htmlEl = document.documentElement;
+      var themeBtn = document.getElementById("theme-toggle-btn");
+      function applyTheme(t) {
+        htmlEl.setAttribute("data-theme", t);
+        try { localStorage.setItem("zipp_web_theme", t); } catch (e) {}
+        if (themeBtn) themeBtn.textContent = t === "dark" ? "Motyw: Ciemny" : "Motyw: Jasny";
       }
-      if (hubPanelEl && window.location.origin && window.location.origin !== "null") {
-        hubPanelEl.textContent = new URL("./panel", window.location.href).href;
+      var savedTheme = "light";
+      try { savedTheme = localStorage.getItem("zipp_web_theme") || "light"; } catch (e) {}
+      applyTheme(savedTheme);
+      if (themeBtn) {
+        themeBtn.addEventListener("click", function () {
+          applyTheme(htmlEl.getAttribute("data-theme") === "dark" ? "light" : "dark");
+        });
       }
 
       var verEl = document.getElementById("ver-label");
@@ -760,7 +701,6 @@
         panelAndroid.classList.toggle("hidden", isIos);
         panelIos.classList.toggle("hidden", !isIos);
       }
-
       tabAndroid.addEventListener("click", function () { selectPlatform("android"); });
       tabIos.addEventListener("click", function () { selectPlatform("ios"); });
 
@@ -769,7 +709,7 @@
         osBadge.textContent = "Wykryto iPhone (iOS)";
         selectPlatform("ios");
       } else if (/Android/i.test(ua)) {
-        osBadge.textContent = "Wykryto Androida — gotowe";
+        osBadge.textContent = "Wykryto Androida";
       }
 
       if (btnIosProfile) {
@@ -781,20 +721,20 @@
             '  <key>PayloadContent</key>\n  <array>\n    <dict>\n' +
             '      <key>FullScreen</key>\n      <true/>\n' +
             '      <key>IsRemovable</key>\n      <true/>\n' +
-            '      <key>Label</key>\n      <string>Zipp</string>\n' +
-            '      <key>PayloadDescription</key>\n      <string>Dodaje skrót Zipp do ekranu początkowego iPhone</string>\n' +
-            '      <key>PayloadDisplayName</key>\n      <string>Zipp Aplikacja</string>\n' +
-            '      <key>PayloadIdentifier</key>\n      <string>com.zippcourier.webclip.v1</string>\n' +
+            '      <key>Label</key>\n      <string>Zipp Kurier</string>\n' +
+            '      <key>PayloadDescription</key>\n      <string>Dodaje skrót Zipp Kurier do ekranu początkowego iPhone</string>\n' +
+            '      <key>PayloadDisplayName</key>\n      <string>Zipp Kurier WebApp</string>\n' +
+            '      <key>PayloadIdentifier</key>\n      <string>pl.zipp.kurier.webclip.v1</string>\n' +
             '      <key>PayloadType</key>\n      <string>com.apple.webClip.managed</string>\n' +
             '      <key>PayloadUUID</key>\n      <string>3F2B6B18-7F2B-4E1C-A091-11A2B3C4D5E6</string>\n' +
             '      <key>PayloadVersion</key>\n      <integer>1</integer>\n' +
             '      <key>Precomposed</key>\n      <true/>\n' +
             '      <key>URL</key>\n      <string>' + WEB_APP_URL + '</string>\n' +
             '    </dict>\n  </array>\n' +
-            '  <key>PayloadDescription</key>\n  <string>Skrót aplikacji kurierskiej Zipp dla systemu iOS</string>\n' +
-            '  <key>PayloadDisplayName</key>\n  <string>Zipp Courier (iOS)</string>\n' +
-            '  <key>PayloadIdentifier</key>\n  <string>com.zippcourier.profile.ios</string>\n' +
-            '  <key>PayloadOrganization</key>\n  <string>Zipp Courier</string>\n' +
+            '  <key>PayloadDescription</key>\n  <string>Skrót aplikacji kurierskiej Zipp dla iOS</string>\n' +
+            '  <key>PayloadDisplayName</key>\n  <string>Zipp Kurier (iOS)</string>\n' +
+            '  <key>PayloadIdentifier</key>\n  <string>pl.zipp.kurier.profile.ios</string>\n' +
+            '  <key>PayloadOrganization</key>\n  <string>Zipp Kurier</string>\n' +
             '  <key>PayloadRemovalDisallowed</key>\n  <false/>\n' +
             '  <key>PayloadType</key>\n  <string>Configuration</string>\n' +
             '  <key>PayloadUUID</key>\n  <string>9A4C8D20-1E3A-45B2-89C1-77D8E9F0A1B2</string>\n' +
@@ -804,7 +744,7 @@
           var url = URL.createObjectURL(blob);
           var a = document.createElement("a");
           a.href = url;
-          a.download = "Zipp-iOS.mobileconfig";
+          a.download = "ZippKurier-iOS.mobileconfig";
           document.body.appendChild(a);
           a.click();
           document.body.removeChild(a);
@@ -817,7 +757,7 @@
           var url = window.location.href;
           if (navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(url).then(function () {
-              copyLabel.textContent = "Skopiowano link!";
+              copyLabel.textContent = "Skopiowano!";
               setTimeout(function () { copyLabel.textContent = "Kopiuj link strony"; }, 2200);
             }).catch(function () {});
           }
@@ -827,7 +767,7 @@
       if (verEl && verEl.textContent.indexOf("__") !== -1) verEl.textContent = "Najnowsza";
       if (sizeEl && sizeEl.textContent.indexOf("__") !== -1) sizeEl.textContent = "APK";
       if (updatedEl && updatedEl.textContent.indexOf("__") !== -1) {
-        updatedEl.textContent = "Plik Zipp.apk gotowy do pobrania.";
+        updatedEl.textContent = "Nowy pakiet pl.zipp.kurier.app gotowy do pobrania.";
       }
 
       function applyReleaseData(data) {
@@ -837,11 +777,11 @@
         if (data.notes && notesEl) notesEl.textContent = data.notes;
         if (data.builtAt && updatedEl) updatedEl.textContent = "Ostatnia aktualizacja: " + data.builtAt;
         if (data.versionName && btnLabel) {
-          btnLabel.textContent = "Pobierz Zipp v" + data.versionName + " na Androida (.apk)";
+          btnLabel.textContent = "Pobierz ZippKurier.apk v" + data.versionName;
         }
       }
 
-      fetch("./Zipp.apk", { method: "HEAD" })
+      fetch("./ZippKurier.apk", { method: "HEAD" })
         .then(function (headResp) {
           if (!headResp.ok) {
             if (btnEl) btnEl.href = FALLBACK_APK;
@@ -859,7 +799,27 @@
           return fetch("https://wekmann.github.io/zippaplikacja/version.json?t=" + Date.now(), { cache: "no-store" })
             .then(function (r2) { return r2.ok ? r2.json() : null; });
         })
-        .then(applyReleaseData)
+        .then(function (data) {
+          if (data) {
+            applyReleaseData(data);
+            return;
+          }
+          return fetch("https://api.github.com/repos/wekmann/zippaplikacja/releases/latest")
+            .then(function (r3) { return r3.ok ? r3.json() : null; })
+            .then(function (rel) {
+              if (!rel) return;
+              var apkAsset = (rel.assets || []).find(function (a) { return /\.apk$/i.test(a.name || ""); });
+              if (apkAsset && apkAsset.browser_download_url) {
+                if (btnEl) btnEl.href = apkAsset.browser_download_url;
+                if (btnIosFallback) btnIosFallback.href = apkAsset.browser_download_url;
+              }
+              applyReleaseData({
+                versionName: String(rel.name || rel.tag_name || "").replace(/^Zipp(\s+Kurier)?\s*v?/i, "").trim(),
+                sizeLabel: apkAsset && apkAsset.size ? (apkAsset.size / (1024 * 1024)).toFixed(1) + " MB" : "APK",
+                notes: rel.body || "",
+              });
+            });
+        })
         .catch(function () {});
     })();
   </script>
