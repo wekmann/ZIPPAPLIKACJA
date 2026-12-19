@@ -1,0 +1,94 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isSignedIn() { return request.auth != null; }
+    function isOwner(userId) { return isSignedIn() && request.auth.uid == userId; }
+    function isAdmin() {
+      return isSignedIn() &&
+             request.auth.token.email_verified == true &&
+             request.auth.token.email == 'polsatsejmwojtaszko1@gmail.com';
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 180 &&
+             (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+             data.role is string && data.role in ['CUSTOMER', 'SORTING_WORKER', 'COURIER', 'ADMIN'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidUserShipment(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.trackingNumber is string && data.trackingNumber.size() >= 8 && data.trackingNumber.size() <= 32 &&
+             data.status is string && data.status.size() >= 2 && data.status.size() <= 40 &&
+             data.senderCity is string && data.senderCity.size() >= 1 && data.senderCity.size() <= 80 &&
+             data.recipientName is string && data.recipientName.size() >= 1 && data.recipientName.size() <= 120 &&
+             data.recipientCity is string && data.recipientCity.size() >= 1 && data.recipientCity.size() <= 80 &&
+             data.pricePln is number && data.pricePln >= 0 && data.pricePln <= 100000 &&
+             data.labelFormat is string && data.labelFormat in ['PRINTABLE_PDF', 'DIGITAL_QR'] &&
+             (!('digitalCode' in data) || (data.digitalCode is string && data.digitalCode.size() <= 16)) &&
+             (!('physicalLabelAttached' in data) || data.physicalLabelAttached is bool) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId) &&
+                       isOwner(userId) &&
+                       incoming().keys().hasAll(['userId', 'fullName', 'email', 'role', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'fullName', 'email', 'phone', 'role', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       (incoming().role == 'CUSTOMER' || isAdmin());
+
+      allow update: if isValidId(userId) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (isOwner(userId) &&
+                          incoming().role == existing().role &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phone', 'updatedAt'])) ||
+                         (isAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phone', 'role', 'updatedAt']))
+                       );
+
+      allow delete: if isValidId(userId) && isAdmin();
+
+      match /shipments/{shipmentId} {
+        allow get: if isValidId(userId) && isValidId(shipmentId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+
+        allow create: if isValidId(userId) && isValidId(shipmentId) &&
+                         isOwner(userId) &&
+                         incoming().keys().hasAll(['userId', 'trackingNumber', 'status', 'senderCity', 'recipientName', 'recipientCity', 'pricePln', 'labelFormat', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'trackingNumber', 'status', 'senderCity', 'recipientName', 'recipientCity', 'pricePln', 'labelFormat', 'digitalCode', 'physicalLabelAttached', 'createdAt', 'updatedAt']) &&
+                         isValidUserShipment(incoming(), userId);
+
+        allow update: if isValidId(userId) && isValidId(shipmentId) &&
+                         (isOwner(userId) || isAdmin()) &&
+                         isValidUserShipment(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().trackingNumber == existing().trackingNumber &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'physicalLabelAttached', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(shipmentId) && (isOwner(userId) || isAdmin());
+      }
+    }
+  }
+}

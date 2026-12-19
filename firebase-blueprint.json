@@ -1,0 +1,47 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated Zipp user profile created on Google Sign-In.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the user." },
+        "fullName": { "type": "string", "description": "Display name." },
+        "email": { "type": "string", "format": "email", "description": "Verified Google email." },
+        "phone": { "type": "string", "description": "Optional phone number." },
+        "role": { "type": "string", "enum": ["CUSTOMER", "SORTING_WORKER", "COURIER", "ADMIN"], "description": "RBAC role controlled by admin." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "fullName", "email", "role", "createdAt", "updatedAt"]
+    },
+    "UserShipment": {
+      "title": "UserShipment",
+      "description": "Shipment metadata synced under the authenticated user's private collection.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "trackingNumber": { "type": "string", "description": "16-digit Zipp tracking number." },
+        "status": { "type": "string", "description": "Current ShipmentStatus name." },
+        "senderCity": { "type": "string", "description": "Sender city." },
+        "recipientName": { "type": "string", "description": "Recipient name." },
+        "recipientCity": { "type": "string", "description": "Recipient city." },
+        "pricePln": { "type": "number", "description": "Calculated price in PLN." },
+        "labelFormat": { "type": "string", "description": "PRINTABLE_PDF or DIGITAL_QR." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "trackingNumber", "status", "senderCity", "recipientName", "recipientCity", "pricePln", "labelFormat", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile isolated by Firebase Auth UID."
+    },
+    "/users/{userId}/shipments/{shipmentId}": {
+      "schema": { "$ref": "#/entities/UserShipment" },
+      "description": "User-owned shipments synced to Firestore."
+    }
+  }
+}
