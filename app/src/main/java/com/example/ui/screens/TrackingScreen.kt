@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -9,6 +10,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -23,19 +25,25 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.LocalShipping
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Warehouse
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -53,9 +61,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.local.ShipmentEntity
@@ -86,13 +100,26 @@ fun TrackingScreen(
   onSearch: (String) -> Unit,
   onOpenPdf: (ShipmentEntity) -> Unit,
   onSharePdf: (ShipmentEntity) -> Unit,
+  onCopied: (String) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val palette = LocalZippColors.current
   val reduced = LocalReducedMotion.current
+  val clipboard = LocalClipboardManager.current
   var input by remember(activeTracking) { mutableStateOf(activeTracking) }
   var previewTab by remember { mutableIntStateOf(0) }
-  val chipShipments = remember(allShipments) { allShipments.take(6) }
+  var listFilter by remember { mutableIntStateOf(0) } // 0 = Wszystkie, 1 = Aktywne, 2 = Doręczone
+
+  val filteredChips =
+    remember(allShipments, listFilter) {
+      val base =
+        when (listFilter) {
+          1 -> allShipments.filter { it.status != ShipmentStatus.DELIVERED.name && it.status != ShipmentStatus.RETURNED_TO_SENDER.name }
+          2 -> allShipments.filter { it.status == ShipmentStatus.DELIVERED.name }
+          else -> allShipments
+        }
+      base.take(10)
+    }
 
   LaunchedEffect(shipment?.trackingNumber, shipment?.labelFormat) {
     if (shipment != null) {
@@ -110,7 +137,7 @@ fun TrackingScreen(
       Column(modifier = Modifier.fillMaxWidth().widthIn(max = 840.dp)) {
         Text("Śledzenie przesyłki", style = MaterialTheme.typography.headlineLarge)
         Text(
-          "Sprawdź aktualny status, kod na paczkę lub pobierz fizyczną etykietę PDF.",
+          "Sprawdź etap dostawy, kod na paczkę lub pobierz etykietę PDF.",
           style = MaterialTheme.typography.bodyMedium,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -140,22 +167,33 @@ fun TrackingScreen(
       }
     }
 
-    if (chipShipments.isNotEmpty()) {
-      item(key = "track_chips") {
-        LazyRow(
-          modifier = Modifier.fillMaxWidth().widthIn(max = 840.dp),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          items(chipShipments, key = { it.trackingNumber }) { s ->
-            FilterChip(
-              selected = s.trackingNumber == shipment?.trackingNumber,
-              onClick = {
-                input = s.trackingNumber
-                onSearch(s.trackingNumber)
-              },
-              label = { Text(s.trackingNumber.takeLast(6), maxLines = 1) },
-              modifier = Modifier.testTag("tracking_chip_${s.trackingNumber}"),
-            )
+    if (allShipments.isNotEmpty()) {
+      item(key = "track_filters") {
+        Column(modifier = Modifier.fillMaxWidth().widthIn(max = 840.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val labels = listOf("Wszystkie", "Aktywne", "Doręczone")
+            items(labels.size) { idx ->
+              FilterChip(
+                selected = listFilter == idx,
+                onClick = { listFilter = idx },
+                label = { Text(labels[idx], maxLines = 1) },
+              )
+            }
+          }
+          if (filteredChips.isNotEmpty()) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              items(filteredChips, key = { it.trackingNumber }) { s ->
+                FilterChip(
+                  selected = s.trackingNumber == shipment?.trackingNumber,
+                  onClick = {
+                    input = s.trackingNumber
+                    onSearch(s.trackingNumber)
+                  },
+                  label = { Text(s.trackingNumber.takeLast(6), maxLines = 1) },
+                  modifier = Modifier.testTag("tracking_chip_${s.trackingNumber}"),
+                )
+              }
+            }
           }
         }
       }
@@ -186,6 +224,7 @@ fun TrackingScreen(
                 else "Wpisz numer przesyłki, aby zobaczyć jej status i etykietę.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
               )
             }
           }
@@ -200,45 +239,54 @@ fun TrackingScreen(
         ZippEntrance(delayMs = 0) {
           Surface(
             modifier = Modifier.fillMaxWidth().widthIn(max = 840.dp),
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
           ) {
-            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
               Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.Top,
               ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                  Text(
-                    ZippFormatters.groupTracking(shipment.trackingNumber),
-                    style = MaterialTheme.typography.headlineMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                  )
+                  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                      ZippFormatters.groupTracking(shipment.trackingNumber),
+                      style = MaterialTheme.typography.headlineSmall,
+                      fontWeight = FontWeight.Bold,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                      modifier = Modifier.weight(1f, fill = false),
+                    )
+                    IconButton(
+                      onClick = {
+                        clipboard.setText(AnnotatedString(shipment.trackingNumber))
+                        onCopied("Skopiowano numer ${shipment.trackingNumber}")
+                      },
+                      modifier = Modifier.testTag("tracking_copy_button"),
+                    ) {
+                      Icon(
+                        Icons.Outlined.ContentCopy,
+                        contentDescription = "Kopiuj numer przesyłki",
+                        tint = ZippOrange,
+                        modifier = Modifier.size(18.dp),
+                      )
+                    }
+                  }
                   Text(
                     "${shipment.senderCity} → ${shipment.recipientCity}  ·  ${shipment.destinationCode}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                   )
                 }
                 ShipmentStatusBadge(status = st, animatePulse = true)
               }
 
-              val targetProgress = (st.stepOrder.toFloat() / 9f).coerceIn(0.08f, 1f)
-              val animatedProgress by animateFloatAsState(
-                targetValue = targetProgress,
-                animationSpec = tween(if (reduced) 0 else 420),
-                label = "trackingProgress",
-              )
-              LinearProgressIndicator(
-                progress = { animatedProgress },
-                modifier = Modifier.fillMaxWidth().height(9.dp),
-                color = ZippOrange,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                strokeCap = StrokeCap.Round,
-              )
+              // 4-Stage Visual Milestone Strip (DHL / InPost inspired)
+              DeliveryMilestoneStrip(status = st, reduced = reduced)
 
               HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
@@ -250,7 +298,7 @@ fun TrackingScreen(
               }
 
               Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant,
                 modifier = Modifier.fillMaxWidth(),
               ) {
@@ -276,39 +324,50 @@ fun TrackingScreen(
                     nowMs = System.currentTimeMillis()
                   }
                 }
-                val expired = (deadline - nowMs) <= 0L
+                val totalWindowMs = ZippFormatters.LOCKER_PICKUP_WINDOW_MS.toFloat()
+                val remainingMs = (deadline - nowMs).coerceAtLeast(0L)
+                val fraction = (remainingMs.toFloat() / totalWindowMs).coerceIn(0f, 1f)
+                val expired = remainingMs <= 0L
                 val fg = if (expired) palette.dangerFg else palette.warningFg
                 val bg = if (expired) palette.dangerBg else palette.warningBg
                 Surface(
-                  shape = RoundedCornerShape(12.dp),
+                  shape = RoundedCornerShape(14.dp),
                   color = bg,
                   border = BorderStroke(1.dp, fg.copy(alpha = 0.45f)),
                   modifier = Modifier.fillMaxWidth().testTag("tracking_locker_countdown"),
                 ) {
-                  Row(
-                    modifier = Modifier.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                  ) {
-                    Icon(Icons.Outlined.Schedule, contentDescription = null, tint = fg, modifier = Modifier.size(22.dp))
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                      Text(
-                        "Odbiór w automacie paczkowym (72 godz.)",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = fg,
-                      )
-                      Text(
-                        ZippFormatters.formatPickupCountdown(deadline, nowMs),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = if (expired) fg else MaterialTheme.colorScheme.onSurface,
-                      )
-                      Text(
-                        "Termin odbioru: ${ZippFormatters.formatDateTime(deadline)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                      )
+                  Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                      verticalAlignment = Alignment.CenterVertically,
+                      horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                      Icon(Icons.Outlined.Schedule, contentDescription = null, tint = fg, modifier = Modifier.size(22.dp))
+                      Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                          "Odbiór w automacie paczkowym (72 godz.)",
+                          style = MaterialTheme.typography.labelLarge,
+                          fontWeight = FontWeight.Bold,
+                          color = fg,
+                        )
+                        Text(
+                          ZippFormatters.formatPickupCountdown(deadline, nowMs),
+                          style = MaterialTheme.typography.titleMedium,
+                          color = if (expired) fg else MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                          "Termin odbioru: ${ZippFormatters.formatDateTime(deadline)}",
+                          style = MaterialTheme.typography.bodySmall,
+                          color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                      }
                     }
+                    LinearProgressIndicator(
+                      progress = { fraction },
+                      modifier = Modifier.fillMaxWidth().height(6.dp),
+                      color = fg,
+                      trackColor = fg.copy(alpha = 0.18f),
+                      strokeCap = StrokeCap.Round,
+                    )
                   }
                 }
               }
@@ -361,6 +420,7 @@ fun TrackingScreen(
                     trackingNumber = shipment.trackingNumber,
                     digitalCode = shipment.digitalCode,
                     physicalLabelAttached = shipment.physicalLabelAttached,
+                    onCopied = { onCopied("Skopiowano kod na paczkę") },
                   )
                 }
               }
@@ -428,6 +488,65 @@ fun TrackingScreen(
     }
 
     item(key = "bottom_spacer") { Spacer(Modifier.height(16.dp)) }
+  }
+}
+
+private data class Milestone(val label: String, val icon: ImageVector, val minOrder: Int)
+
+private val MILESTONES = listOf(
+  Milestone("Nadana", Icons.Outlined.Inventory2, 0),
+  Milestone("Sortownia", Icons.Outlined.Warehouse, 3),
+  Milestone("W drodze", Icons.Outlined.LocalShipping, 7),
+  Milestone("Gotowa", Icons.Outlined.CheckCircle, 9),
+)
+
+@Composable
+private fun DeliveryMilestoneStrip(status: ShipmentStatus, reduced: Boolean) {
+  val palette = LocalZippColors.current
+  val currentOrder = status.stepOrder
+  val fillTarget = (currentOrder.toFloat() / 9f).coerceIn(0.06f, 1f)
+  val fill by animateFloatAsState(
+    targetValue = fillTarget,
+    animationSpec = tween(if (reduced) 0 else 450),
+    label = "milestoneFill",
+  )
+
+  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+      MILESTONES.forEach { m ->
+        val reached = currentOrder >= m.minOrder
+        val dotColor by animateColorAsState(
+          targetValue = if (reached) ZippOrange else MaterialTheme.colorScheme.surfaceVariant,
+          animationSpec = tween(if (reduced) 0 else 250),
+          label = "milestoneDot",
+        )
+        val iconTint = if (reached) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+          Box(
+            modifier = Modifier.size(34.dp).clip(CircleShape).background(dotColor),
+            contentAlignment = Alignment.Center,
+          ) {
+            Icon(m.icon, contentDescription = m.label, tint = iconTint, modifier = Modifier.size(18.dp))
+          }
+          Text(
+            m.label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (reached) FontWeight.Bold else FontWeight.Normal,
+            color = if (reached) palette.orangeFg else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+          )
+        }
+      }
+    }
+    LinearProgressIndicator(
+      progress = { fill },
+      modifier = Modifier.fillMaxWidth().height(7.dp),
+      color = ZippOrange,
+      trackColor = MaterialTheme.colorScheme.surfaceVariant,
+      strokeCap = StrokeCap.Round,
+    )
   }
 }
 

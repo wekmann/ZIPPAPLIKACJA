@@ -16,8 +16,13 @@ android {
     applicationId = "com.aistudio.zippcourier.kxrqvn"
     minSdk = 24
     targetSdk = 37
-    versionCode = 1
-    versionName = "1.0"
+    val ciVersionCode = (project.findProperty("zippVersionCode") as String?)?.toIntOrNull()?.coerceAtLeast(1) ?: 1
+    val ciVersionName = (project.findProperty("zippVersionName") as String?)?.trim()?.takeIf { it.isNotEmpty() } ?: "1.0"
+    val rawCiRepo = (project.findProperty("zippGithubRepo") as String?)?.trim().orEmpty()
+    val ciRepo = rawCiRepo.filter { it.isLetterOrDigit() || it == '.' || it == '_' || it == '-' || it == '/' }
+    versionCode = ciVersionCode
+    versionName = ciVersionName
+    buildConfigField("String", "GITHUB_REPO", "\"$ciRepo\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

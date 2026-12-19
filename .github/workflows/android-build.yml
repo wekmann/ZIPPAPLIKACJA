@@ -58,24 +58,64 @@ jobs:
             echo "Brak sekretu GOOGLE_SERVICES_JSON — buduję bez pliku."
           fi
 
+      - name: Wyznacz wersję wydania
+        run: |
+          VER_CODE=$((GITHUB_RUN_NUMBER + 1))
+          VER_NAME="1.0.${GITHUB_RUN_NUMBER}"
+          BUILT_AT="$(date -u '+%d.%m.%Y %H:%M UTC')"
+          echo "ZIPP_VERSION_CODE=$VER_CODE" >> "$GITHUB_ENV"
+          echo "ZIPP_VERSION_NAME=$VER_NAME" >> "$GITHUB_ENV"
+          echo "ZIPP_BUILT_AT=$BUILT_AT" >> "$GITHUB_ENV"
+
       - name: Konfiguruj Gradle
         uses: gradle/actions/setup-gradle@v4
 
       - name: Zbuduj aplikację (debug APK)
         run: |
           chmod +x gradlew
-          ./gradlew :app:assembleDebug --no-daemon --stacktrace -Dorg.gradle.jvmargs=-Xmx3g
+          ./gradlew :app:assembleDebug --no-daemon --stacktrace \
+            -Dorg.gradle.jvmargs=-Xmx3g \
+            -PzippVersionCode="${ZIPP_VERSION_CODE}" \
+            -PzippVersionName="${ZIPP_VERSION_NAME}" \
+            -PzippGithubRepo="${{ github.repository }}"
 
-      - name: Przygotuj plik Zipp.apk
+      - name: Przygotuj Zipp.apk, version.json i stronę pobierania
         run: |
-          mkdir -p dist
+          mkdir -p dist dist-site
           APK_PATH="$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' | head -n 1)"
           if [ -z "$APK_PATH" ]; then
             echo "Nie znaleziono zbudowanego pliku APK!"
             exit 1
           fi
           cp "$APK_PATH" dist/Zipp.apk
-          ls -lh dist/Zipp.apk
+          APK_BYTES="$(wc -c < dist/Zipp.apk)"
+          APK_MB="$(awk -v b="$APK_BYTES" 'BEGIN { printf "%.1f MB", b / (1024*1024) }')"
+
+          cat > dist/version.json <<EOF
+          {
+            "versionCode": ${ZIPP_VERSION_CODE},
+            "versionName": "${ZIPP_VERSION_NAME}",
+            "sizeLabel": "${APK_MB}",
+            "builtAt": "${ZIPP_BUILT_AT}",
+            "apkUrl": "https://github.com/${{ github.repository }}/releases/download/latest/Zipp.apk",
+            "releaseUrl": "https://github.com/${{ github.repository }}/releases/tag/latest",
+            "notes": "Nowa wersja aplikacji Zipp (v${ZIPP_VERSION_NAME}, ${APK_MB}) gotowa do pobrania i instalacji na Androidzie."
+          }
+          EOF
+
+          cp dist/Zipp.apk dist-site/Zipp.apk
+          cp dist/version.json dist-site/version.json
+          cp download-site/vercel.json dist-site/vercel.json
+          touch dist-site/.nojekyll
+
+          sed \
+            -e "s|__ZIPP_VERSION_NAME__|v${ZIPP_VERSION_NAME}|g" \
+            -e "s|__APK_SIZE_LABEL__|${APK_MB}|g" \
+            -e "s|__BUILD_DATE__|${ZIPP_BUILT_AT}|g" \
+            download-site/index.html > dist-site/index.html
+
+          ls -lh dist/Zipp.apk dist/version.json dist-site/index.html dist-site/Zipp.apk
+          cat dist/version.json
 
       - name: Udostępnij plik APK jako artefakt
         uses: actions/upload-artifact@v4
@@ -89,11 +129,26 @@ jobs:
         with:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'latest' }}
           target_commitish: ${{ github.sha }}
-          name: ${{ startsWith(github.ref, 'refs/tags/') && format('Zipp {0}', github.ref_name) || 'Zipp — najnowsza wersja APK' }}
+          name: ${{ startsWith(github.ref, 'refs/tags/') && format('Zipp {0}', github.ref_name) || format('Zipp v{0}', env.ZIPP_VERSION_NAME) }}
           body: |
-            Automatycznie zbudowana paczka APK aplikacji Zipp.
+            Automatycznie zbudowana paczka APK aplikacji Zipp (wersja ${ZIPP_VERSION_NAME}, build ${ZIPP_VERSION_CODE}).
             Pobierz plik `Zipp.apk` poniżej i zainstaluj / zaktualizuj na telefonie Android.
-          files: dist/Zipp.apk
+          files: |
+            dist/Zipp.apk
+            dist/version.json
           fail_on_unmatched_files: true
           make_latest: true
           generate_release_notes: true
+
+      - name: Zaktualizuj stronę pobierania (gałąź gh-pages)
+        if: github.event_name != 'pull_request'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd dist-site
+          git init -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Aktualizacja strony pobierania Zipp v${ZIPP_VERSION_NAME}"
+          git push --force "https://x-access-token:${GITHUB_TOKEN}@github.com/${{ github.repository }}.git" gh-pages

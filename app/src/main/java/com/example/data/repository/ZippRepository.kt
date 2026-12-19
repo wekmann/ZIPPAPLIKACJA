@@ -1,6 +1,7 @@
 package com.example.data.repository
 
 import android.content.Context
+import com.example.data.firebase.CloudSharedShipment
 import com.example.data.local.AuditLogEntity
 import com.example.data.local.HubEntity
 import com.example.data.local.NotificationEntity
@@ -724,6 +725,160 @@ class ZippRepository(
       notificationId = if (notifId == 0) notifCounter.incrementAndGet() else notifId,
       trackingNumber = trackingNumber,
     )
+  }
+
+  suspend fun upsertCloudShipments(
+    cloudList: List<CloudSharedShipment>,
+    localUser: UserEntity,
+    firebaseUid: String,
+  ) = withContext(Dispatchers.IO) {
+    for (cloud in cloudList) {
+      val tracking = cloud.trackingNumber.trim()
+      if (tracking.isBlank()) continue
+      val existing = db.shipmentDao().findByTracking(tracking)
+      val createdAtMs = cloud.createdAt?.toDate()?.time ?: System.currentTimeMillis()
+      val updatedAtMs = cloud.updatedAt?.toDate()?.time ?: createdAtMs
+      val statusEnum = enumValues<ShipmentStatus>().firstOrNull { it.name == cloud.status } ?: ShipmentStatus.AWAITING_DROPOFF
+      val isLockerDelivery =
+        statusEnum == ShipmentStatus.DELIVERED && ZippFormatters.isLockerMethod(cloud.deliveryMethod)
+      val deadlineMs = cloud.pickupDeadlineAtMs ?: existing?.pickupDeadlineAt
+
+      if (existing == null) {
+        val (rLat, rLng) = ZippFormatters.cityCoordinates(cloud.recipientCity)
+        val jitter = ((tracking.takeLast(3).toIntOrNull() ?: 123) % 40 - 20) * 0.0012
+        val entity =
+          ShipmentEntity(
+            trackingNumber = tracking,
+            ownerUserId = if (cloud.senderUid == firebaseUid) localUser.id else null,
+            shipmentType = cloud.shipmentType,
+            deliveryMethod = cloud.deliveryMethod,
+            parcelSize = cloud.parcelSize,
+            weightKg = cloud.weightKg,
+            fragile = cloud.fragile,
+            codAmountPln = cloud.codAmountPln,
+            senderName = cloud.senderName,
+            senderStreet = cloud.senderStreet,
+            senderZip = cloud.senderZip,
+            senderCity = cloud.senderCity,
+            senderPhone = cloud.senderPhone,
+            senderEmail = cloud.senderEmail.ifBlank { cloud.senderAccountEmail },
+            recipientName = cloud.recipientName,
+            recipientStreet = cloud.recipientStreet,
+            recipientZip = cloud.recipientZip,
+            recipientCity = cloud.recipientCity,
+            recipientPhone = cloud.recipientPhone,
+            recipientEmail = cloud.recipientEmail,
+            recipientLat = rLat + jitter,
+            recipientLng = rLng + jitter,
+            maskRecipientPhone = cloud.maskRecipientPhone,
+            notes = cloud.notes,
+            referenceNumber = cloud.referenceNumber,
+            labelFormat = cloud.labelFormat,
+            digitalCode = cloud.digitalCode,
+            physicalLabelAttached = cloud.physicalLabelAttached,
+            status = statusEnum.name,
+            currentHubId = null,
+            currentLocationText = cloud.currentLocationText.ifBlank { cloud.senderCity },
+            destinationCode = cloud.destinationCode.ifBlank { ZippFormatters.destinationCode(cloud.recipientCity, cloud.recipientZip) },
+            regionCode = cloud.regionCode.ifBlank { ZippFormatters.regionCode(cloud.recipientZip) },
+            pricePln = cloud.pricePln,
+            paymentMethod = "BLIK",
+            paymentStatus = "PAID",
+            pickupDeadlineAt = deadlineMs,
+            createdAt = createdAtMs,
+            updatedAt = updatedAtMs,
+          )
+        val insertedId = runCatching { db.shipmentDao().insert(entity) }.getOrNull() ?: continue
+        db.statusHistoryDao()
+          .insert(
+            StatusHistoryEntity(
+              shipmentId = insertedId,
+              trackingNumber = tracking,
+              status = ShipmentStatus.CREATED.name,
+              locationText = "Kreator nadania Zipp",
+              note = "Nadawca ${cloud.senderName} (${cloud.senderCity}) utworzył(a) przesyłkę.",
+              actorName = cloud.senderName,
+              actorRole = "Nadawca",
+              createdAt = createdAtMs,
+            )
+          )
+        if (statusEnum != ShipmentStatus.CREATED) {
+          db.statusHistoryDao()
+            .insert(
+              StatusHistoryEntity(
+                shipmentId = insertedId,
+                trackingNumber = tracking,
+                status = statusEnum.name,
+                locationText = entity.currentLocationText,
+                note = "Aktualny status przesyłki: ${statusEnum.labelPl}.",
+                actorName = "System Zipp",
+                actorRole = "System",
+                createdAt = updatedAtMs.coerceAtLeast(createdAtMs + 1000L),
+              )
+            )
+        }
+        val isIncomingForMe =
+          cloud.senderUid != firebaseUid &&
+            cloud.recipientEmail.equals(localUser.email, ignoreCase = true)
+        if (isIncomingForMe) {
+          emitNotification(
+            userId = localUser.id,
+            trackingNumber = tracking,
+            title = if (isLockerDelivery) "Paczka w automacie (72 godz. na odbiór)" else "Nowa paczka do Ciebie",
+            body =
+              if (isLockerDelivery && deadlineMs != null) {
+                "Przesyłka od ${cloud.senderName} (${ZippFormatters.groupTracking(tracking)}) czeka w automacie do ${ZippFormatters.formatDateTime(deadlineMs)}."
+              } else {
+                "${cloud.senderName} (${cloud.senderCity}) nadał(a) przesyłkę ${ZippFormatters.groupTracking(tracking)} · ${statusEnum.labelPl}."
+              },
+          )
+        }
+      } else {
+        val statusChanged = statusEnum.name != existing.status
+        val changed =
+          statusChanged ||
+            cloud.physicalLabelAttached != existing.physicalLabelAttached ||
+            (cloud.currentLocationText.isNotBlank() && cloud.currentLocationText != existing.currentLocationText) ||
+            (deadlineMs != null && deadlineMs != existing.pickupDeadlineAt)
+        if (changed) {
+          val updated =
+            existing.copy(
+              status = statusEnum.name,
+              currentLocationText = cloud.currentLocationText.ifBlank { existing.currentLocationText },
+              physicalLabelAttached = cloud.physicalLabelAttached,
+              pickupDeadlineAt = deadlineMs,
+              updatedAt = updatedAtMs,
+            )
+          db.shipmentDao().update(updated)
+          if (statusChanged) {
+            db.statusHistoryDao()
+              .insert(
+                StatusHistoryEntity(
+                  shipmentId = existing.id,
+                  trackingNumber = tracking,
+                  status = statusEnum.name,
+                  locationText = updated.currentLocationText,
+                  note = "Aktualizacja z chmury Zipp: ${statusEnum.labelPl}.",
+                  actorName = "System Zipp",
+                  actorRole = "System",
+                  createdAt = updatedAtMs,
+                )
+              )
+            emitNotification(
+              userId = localUser.id,
+              trackingNumber = tracking,
+              title = if (isLockerDelivery) "Paczka w automacie (72 godz. na odbiór)" else "Status: ${statusEnum.labelPl}",
+              body =
+                if (isLockerDelivery && deadlineMs != null) {
+                  "Przesyłka ${ZippFormatters.groupTracking(tracking)} czeka w automacie do ${ZippFormatters.formatDateTime(deadlineMs)}."
+                } else {
+                  "Przesyłka ${ZippFormatters.groupTracking(tracking)} · ${updated.currentLocationText}"
+                },
+            )
+          }
+        }
+      }
+    }
   }
 
   private suspend fun logAudit(

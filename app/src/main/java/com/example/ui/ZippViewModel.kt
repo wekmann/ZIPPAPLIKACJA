@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.BuildConfig
 import com.example.data.firebase.FirestoreSyncRepository
 import com.example.data.local.NotificationEntity
 import com.example.data.local.SessionPreferences
@@ -14,15 +15,20 @@ import com.example.data.local.ZippDatabase
 import com.example.data.model.UserRole
 import com.example.data.repository.CreateShipmentInput
 import com.example.data.repository.ZippRepository
+import com.example.util.AppUpdateChecker
 import com.example.util.PdfLabelGenerator
+import com.example.util.RemoteAppUpdate
+import com.example.util.UpdateCheckState
 import com.example.util.ZippNotificationHelper
 import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
@@ -48,6 +54,8 @@ class ZippViewModel @JvmOverloads constructor(
 
   private val _currentUser = MutableStateFlow<UserEntity?>(null)
   val currentUser: StateFlow<UserEntity?> = _currentUser.asStateFlow()
+
+  private var cloudSyncJob: Job? = null
 
   private val _currentDest = MutableStateFlow(AppDestination.HOME)
   val currentDest: StateFlow<AppDestination> = _currentDest.asStateFlow()
@@ -101,6 +109,15 @@ class ZippViewModel @JvmOverloads constructor(
   val monoLabelLogo: StateFlow<Boolean> =
     prefs.monoLabelLogo.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
+  val customGithubRepo: StateFlow<String> =
+    prefs.githubRepo.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
+
+  private val _updateState = MutableStateFlow<UpdateCheckState>(UpdateCheckState.Idle)
+  val updateState: StateFlow<UpdateCheckState> = _updateState.asStateFlow()
+
+  private val _pendingUpdateDialog = MutableStateFlow<RemoteAppUpdate?>(null)
+  val pendingUpdateDialog: StateFlow<RemoteAppUpdate?> = _pendingUpdateDialog.asStateFlow()
+
   val trackedShipment: StateFlow<ShipmentEntity?> =
     _activeTracking
       .flatMapLatest { t -> if (t.isBlank()) flowOf(null) else repository.observeShipment(t) }
@@ -117,6 +134,9 @@ class ZippViewModel @JvmOverloads constructor(
       repository.purgeLegacyDemoData()
       _currentUser.value = repository.getCurrentUser()
     }
+    viewModelScope.launch {
+      checkForUpdates(manual = false)
+    }
   }
 
   fun syncGoogleUser(firebaseUser: FirebaseUser) {
@@ -130,6 +150,21 @@ class ZippViewModel @JvmOverloads constructor(
           cloudRole = UserRole.CUSTOMER,
         )
       _currentUser.value = local
+      cloudSyncJob?.cancel()
+      cloudSyncJob =
+        viewModelScope.launch {
+          cloudRepo.observeMySharedShipments(
+            uid = firebaseUser.uid,
+            email = firebaseUser.email.orEmpty(),
+            isEmailVerified = firebaseUser.isEmailVerified,
+          ).collect { cloudList ->
+            repository.upsertCloudShipments(
+              cloudList = cloudList,
+              localUser = local,
+              firebaseUid = firebaseUser.uid,
+            )
+          }
+        }
     }
   }
 
@@ -158,6 +193,10 @@ class ZippViewModel @JvmOverloads constructor(
     _activeTracking.value = trackingNumber.filter { it.isDigit() }.ifEmpty { trackingNumber.trim() }
   }
 
+  fun showToast(message: String) {
+    _toastMessage.value = message
+  }
+
   fun clearToast() {
     _toastMessage.value = null
   }
@@ -167,6 +206,8 @@ class ZippViewModel @JvmOverloads constructor(
   }
 
   fun onSignedOut() {
+    cloudSyncJob?.cancel()
+    cloudSyncJob = null
     viewModelScope.launch {
       repository.logout()
       _currentUser.value = null
@@ -184,7 +225,12 @@ class ZippViewModel @JvmOverloads constructor(
           _lastCreatedShipment.value = saved
           _activeTracking.value = saved.trackingNumber
           _toastMessage.value = "Utworzono przesyłkę ${saved.trackingNumber}."
-          launch(Dispatchers.IO) { cloudRepo.syncShipment(saved) }
+          launch(Dispatchers.IO) {
+            cloudRepo.syncSharedShipment(saved).onFailure { err ->
+              _toastMessage.value =
+                "Zapisano lokalnie, ale nie udało się zsynchronizować w chmurze: ${err.localizedMessage ?: "błąd sieci"}"
+            }
+          }
         }
         .onFailure { _toastMessage.value = it.message ?: "Nie udało się utworzyć przesyłki." }
       _busy.value = false
@@ -208,6 +254,74 @@ class ZippViewModel @JvmOverloads constructor(
     _toastMessage.value =
       if (ok) "Wysłano testowe powiadomienie systemowe."
       else "Najpierw włącz powiadomienia systemowe Android."
+  }
+
+  fun activeGithubRepo(storedCustom: String): String =
+    storedCustom.ifBlank { BuildConfig.GITHUB_REPO }
+
+  fun saveGithubRepo(rawInput: String) {
+    val normalized = AppUpdateChecker.normalizeRepoSlug(rawInput)
+    if (rawInput.isNotBlank() && normalized.isBlank()) {
+      _toastMessage.value = "Podaj repozytorium w formacie: login/nazwa-repo"
+      return
+    }
+    viewModelScope.launch {
+      prefs.setGithubRepo(normalized)
+      _toastMessage.value =
+        if (normalized.isNotBlank()) "Zapisano źródło aktualizacji: $normalized"
+        else "Przywrócono domyślne źródło aktualizacji."
+      checkForUpdates(manual = true)
+    }
+  }
+
+  fun checkForUpdates(manual: Boolean) {
+    viewModelScope.launch {
+      val stored = prefs.githubRepo.first()
+      val slug = activeGithubRepo(stored)
+      if (slug.isBlank()) {
+        _updateState.value = UpdateCheckState.NotConfigured
+        if (manual) {
+          _toastMessage.value = "Wpisz najpierw swoje repozytorium GitHub (login/repo)."
+        }
+        return@launch
+      }
+      _updateState.value = UpdateCheckState.Checking
+      val result =
+        AppUpdateChecker.check(
+          rawRepoSlug = slug,
+          currentVersionCode = BuildConfig.VERSION_CODE,
+          currentVersionName = BuildConfig.VERSION_NAME,
+        )
+      _updateState.value = result
+      when (result) {
+        is UpdateCheckState.UpdateAvailable -> {
+          val dismissed = prefs.dismissedUpdateCode.first()
+          if (manual || result.update.versionCode > dismissed) {
+            _pendingUpdateDialog.value = result.update
+          }
+        }
+        is UpdateCheckState.UpToDate -> {
+          if (manual) _toastMessage.value = "Masz najnowszą wersję Zipp (${result.versionName})."
+        }
+        is UpdateCheckState.Error -> {
+          if (manual) _toastMessage.value = result.messagePl
+        }
+        else -> Unit
+      }
+    }
+  }
+
+  fun dismissUpdateDialog(versionCode: Int) {
+    _pendingUpdateDialog.value = null
+    viewModelScope.launch { prefs.setDismissedUpdateCode(versionCode) }
+  }
+
+  fun openUpdateDownload(context: Context, update: RemoteAppUpdate) {
+    _pendingUpdateDialog.value = null
+    val opened = AppUpdateChecker.openDownload(context, update.apkUrl)
+    if (!opened) {
+      _toastMessage.value = "Nie udało się otworzyć pobierania aktualizacji."
+    }
   }
 
   fun exportAndShareLabelPdf(context: Context, shipment: ShipmentEntity) {

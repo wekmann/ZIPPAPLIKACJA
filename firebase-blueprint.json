@@ -17,7 +17,7 @@
     },
     "UserShipment": {
       "title": "UserShipment",
-      "description": "Shipment metadata synced under the authenticated user's private collection.",
+      "description": "Legacy per-user shipment metadata synced under the authenticated user's private collection.",
       "type": "object",
       "properties": {
         "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
@@ -32,6 +32,88 @@
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
       },
       "required": ["userId", "trackingNumber", "status", "senderCity", "recipientName", "recipientCity", "pricePln", "labelFormat", "createdAt", "updatedAt"]
+    },
+    "SharedShipment": {
+      "title": "SharedShipment",
+      "description": "Shared cloud shipment visible in real time to both sender and recipient (matched by verified Gmail address).",
+      "type": "object",
+      "properties": {
+        "trackingNumber": { "type": "string", "description": "16-digit Zipp tracking number (also document ID)." },
+        "senderUid": { "type": "string", "description": "Firebase Auth UID of the sender." },
+        "senderAccountEmail": { "type": "string", "format": "email", "description": "Lowercased verified Google account email of the sender." },
+        "senderName": { "type": "string", "description": "Sender full name or company." },
+        "senderStreet": { "type": "string", "description": "Sender street and building number." },
+        "senderZip": { "type": "string", "description": "Sender postal code (XX-XXX)." },
+        "senderCity": { "type": "string", "description": "Sender city." },
+        "senderPhone": { "type": "string", "description": "Sender phone number." },
+        "senderEmail": { "type": "string", "format": "email", "description": "Lowercased sender email from form." },
+        "recipientName": { "type": "string", "description": "Recipient full name or company." },
+        "recipientStreet": { "type": "string", "description": "Recipient street and building number." },
+        "recipientZip": { "type": "string", "description": "Recipient postal code (XX-XXX)." },
+        "recipientCity": { "type": "string", "description": "Recipient city." },
+        "recipientPhone": { "type": "string", "description": "Recipient phone number." },
+        "recipientEmail": { "type": "string", "format": "email", "description": "Lowercased recipient email used to deliver incoming parcel and alert." },
+        "shipmentType": { "type": "string", "enum": ["PARCEL", "ENVELOPE", "NON_STANDARD"] },
+        "deliveryMethod": { "type": "string", "enum": ["LOCKER_STANDARD", "COURIER_STANDARD", "LOCKER_EXPRESS", "COURIER_EXPRESS"] },
+        "parcelSize": { "type": "string", "enum": ["A", "B", "C"] },
+        "weightKg": { "type": "number" },
+        "fragile": { "type": "boolean" },
+        "codAmountPln": { "type": "number" },
+        "pricePln": { "type": "number" },
+        "labelFormat": { "type": "string", "enum": ["PRINTABLE_PDF", "DIGITAL_QR"] },
+        "digitalCode": { "type": "string" },
+        "physicalLabelAttached": { "type": "boolean" },
+        "status": {
+          "type": "string",
+          "enum": [
+            "CREATED",
+            "AWAITING_DROPOFF",
+            "ACCEPTED",
+            "RECEIVED_AT_SORTING",
+            "SORTING",
+            "DISPATCHED_TO_HUB",
+            "RECEIVED_AT_HUB",
+            "ASSIGNED_TO_COURIER",
+            "OUT_FOR_DELIVERY",
+            "DELIVERED",
+            "FAILED_DELIVERY",
+            "RETURNED_TO_SENDER"
+          ]
+        },
+        "currentLocationText": { "type": "string" },
+        "destinationCode": { "type": "string" },
+        "regionCode": { "type": "string" },
+        "notes": { "type": "string" },
+        "referenceNumber": { "type": "string" },
+        "maskRecipientPhone": { "type": "boolean" },
+        "pickupDeadlineAtMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": [
+        "trackingNumber",
+        "senderUid",
+        "senderAccountEmail",
+        "senderName",
+        "senderCity",
+        "recipientName",
+        "recipientCity",
+        "recipientEmail",
+        "shipmentType",
+        "deliveryMethod",
+        "parcelSize",
+        "weightKg",
+        "fragile",
+        "codAmountPln",
+        "pricePln",
+        "labelFormat",
+        "physicalLabelAttached",
+        "status",
+        "currentLocationText",
+        "maskRecipientPhone",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -41,7 +123,11 @@
     },
     "/users/{userId}/shipments/{shipmentId}": {
       "schema": { "$ref": "#/entities/UserShipment" },
-      "description": "User-owned shipments synced to Firestore."
+      "description": "Private user-owned shipments subcollection."
+    },
+    "/shipments/{shipmentId}": {
+      "schema": { "$ref": "#/entities/SharedShipment" },
+      "description": "Shared shipments collection synced in real time between sender and recipient by verified email."
     }
   }
 }

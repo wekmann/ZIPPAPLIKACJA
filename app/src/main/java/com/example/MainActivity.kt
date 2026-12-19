@@ -34,8 +34,12 @@ import androidx.compose.material.icons.outlined.AddBox
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -47,6 +51,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -239,9 +244,38 @@ private fun ZippApp(
   val trackedShipment by vm.trackedShipment.collectAsStateWithLifecycle()
   val trackedHistory by vm.trackedHistory.collectAsStateWithLifecycle()
   val monoLogo by vm.monoLabelLogo.collectAsStateWithLifecycle()
+  val customGithubRepo by vm.customGithubRepo.collectAsStateWithLifecycle()
+  val updateState by vm.updateState.collectAsStateWithLifecycle()
+  val pendingUpdate by vm.pendingUpdateDialog.collectAsStateWithLifecycle()
   val lastCreated by vm.lastCreatedShipment.collectAsStateWithLifecycle()
   val toast by vm.toastMessage.collectAsStateWithLifecycle()
   val busy by vm.busy.collectAsStateWithLifecycle()
+
+  pendingUpdate?.let { remoteUpdate ->
+    AlertDialog(
+      onDismissRequest = { vm.dismissUpdateDialog(remoteUpdate.versionCode) },
+      icon = { Icon(Icons.Outlined.SystemUpdate, contentDescription = null, tint = ZippOrange) },
+      title = { Text("Dostępna nowa wersja Zipp (${remoteUpdate.versionName})") },
+      text = { Text(remoteUpdate.notes) },
+      confirmButton = {
+        Button(
+          onClick = { vm.openUpdateDownload(context, remoteUpdate) },
+          colors = ButtonDefaults.buttonColors(containerColor = ZippOrange, contentColor = Color.White),
+          modifier = Modifier.testTag("update_dialog_confirm"),
+        ) {
+          Text("Aktualizuj")
+        }
+      },
+      dismissButton = {
+        TextButton(
+          onClick = { vm.dismissUpdateDialog(remoteUpdate.versionCode) },
+          modifier = Modifier.testTag("update_dialog_later"),
+        ) {
+          Text("Później")
+        }
+      },
+    )
+  }
 
   // Ask cleanly once on first sign-in for Android 13+ notification permission so alerts work out of the box
   var askedNotifOnce by remember { mutableStateOf(false) }
@@ -393,6 +427,7 @@ private fun ZippApp(
                   onSearch = vm::setTrackingQuery,
                   onOpenPdf = { s -> vm.exportAndOpenLabelPdf(context, s) },
                   onSharePdf = { s -> vm.exportAndShareLabelPdf(context, s) },
+                  onCopied = vm::showToast,
                 )
 
               AppDestination.CREATE ->
@@ -413,6 +448,13 @@ private fun ZippApp(
                   currentUser = currentUser,
                   shipments = myShipments,
                   notifications = myNotifications,
+                  monoLogo = monoLogo,
+                  onToggleMonoLogo = vm::setMonoLabelLogo,
+                  activeGithubRepo = vm.activeGithubRepo(customGithubRepo),
+                  updateState = updateState,
+                  onSaveGithubRepo = vm::saveGithubRepo,
+                  onCheckUpdates = { vm.checkForUpdates(manual = true) },
+                  onDownloadUpdate = { update -> vm.openUpdateDownload(context, update) },
                   onSignOutComplete = onSignOut,
                   onMarkAllRead = vm::markAllNotificationsRead,
                   onMarkNotificationRead = vm::markNotificationRead,

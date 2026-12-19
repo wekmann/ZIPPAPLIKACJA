@@ -29,17 +29,22 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.DoneAll
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.QrCode2
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -63,6 +68,7 @@ import androidx.credentials.CredentialManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.BuildConfig
 import com.example.data.firebase.GoogleAuthHelper
 import com.example.data.local.NotificationEntity
 import com.example.data.local.ShipmentEntity
@@ -74,6 +80,8 @@ import com.example.ui.components.zippPressClickable
 import com.example.ui.theme.LocalReducedMotion
 import com.example.ui.theme.LocalZippColors
 import com.example.ui.theme.ZippOrange
+import com.example.util.RemoteAppUpdate
+import com.example.util.UpdateCheckState
 import com.example.util.ZippFormatters
 import com.example.util.ZippNotificationHelper
 
@@ -83,6 +91,13 @@ fun AccountScreen(
   currentUser: UserEntity?,
   shipments: List<ShipmentEntity>,
   notifications: List<NotificationEntity>,
+  monoLogo: Boolean = false,
+  onToggleMonoLogo: (Boolean) -> Unit = {},
+  activeGithubRepo: String = "",
+  updateState: UpdateCheckState = UpdateCheckState.Idle,
+  onSaveGithubRepo: (String) -> Unit = {},
+  onCheckUpdates: () -> Unit = {},
+  onDownloadUpdate: (RemoteAppUpdate) -> Unit = {},
   onSignOutComplete: () -> Unit,
   onMarkAllRead: () -> Unit,
   onMarkNotificationRead: (Long) -> Unit,
@@ -294,11 +309,16 @@ fun AccountScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                       )
+                      val isIncoming =
+                        currentUser.email.isNotBlank() &&
+                          s.recipientEmail.equals(currentUser.email, ignoreCase = true) &&
+                          !s.senderEmail.equals(currentUser.email, ignoreCase = true)
+                      val directionLabel = if (isIncoming) "Odbierasz · " else ""
                       val codeSuffix =
                         if (s.digitalCode.isNotBlank()) " · Kod: ${ZippFormatters.groupDigitalCode(s.digitalCode)}"
                         else ""
                       Text(
-                        "${s.senderCity} → ${s.recipientCity}$codeSuffix",
+                        "$directionLabel${s.senderCity} → ${s.recipientCity}$codeSuffix",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -485,6 +505,176 @@ fun AccountScreen(
                 if (idx < recentNotifications.lastIndex) {
                   HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    item(key = "print_prefs") {
+      ZippEntrance(delayMs = 150) {
+        Surface(
+          modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
+          shape = RoundedCornerShape(20.dp),
+          color = MaterialTheme.colorScheme.surface,
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+              Text("Logo mono na etykietach PDF", style = MaterialTheme.typography.titleMedium)
+              Text(
+                "Czarno-białe logo zoptymalizowane pod drukarki termiczne 100×150 mm.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+            Switch(
+              checked = monoLogo,
+              onCheckedChange = onToggleMonoLogo,
+              modifier = Modifier.testTag("account_mono_logo_switch"),
+            )
+          }
+        }
+      }
+    }
+
+    item(key = "app_updates") {
+      ZippEntrance(delayMs = 175) {
+        var repoDraft by remember(activeGithubRepo) { mutableStateOf(activeGithubRepo) }
+        var showRepoEdit by remember(activeGithubRepo) { mutableStateOf(activeGithubRepo.isBlank()) }
+
+        Surface(
+          modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
+          shape = RoundedCornerShape(20.dp),
+          color = MaterialTheme.colorScheme.surface,
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        ) {
+          Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                Icon(Icons.Outlined.SystemUpdate, contentDescription = null, tint = ZippOrange)
+                Column {
+                  Text(
+                    "Aktualizacje aplikacji",
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                  Text(
+                    "Wersja: v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                }
+              }
+              TextButton(
+                onClick = { showRepoEdit = !showRepoEdit },
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+              ) {
+                Text(if (showRepoEdit) "Ukryj" else "Źródło", maxLines = 1, softWrap = false)
+              }
+            }
+
+            when (updateState) {
+              is UpdateCheckState.UpdateAvailable -> {
+                Surface(
+                  shape = RoundedCornerShape(12.dp),
+                  color = palette.orangeBg,
+                  border = BorderStroke(1.dp, ZippOrange.copy(alpha = 0.45f)),
+                  modifier = Modifier.fillMaxWidth(),
+                ) {
+                  Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                      "Dostępna nowa wersja: ${updateState.update.versionName}",
+                      style = MaterialTheme.typography.labelLarge,
+                      fontWeight = FontWeight.Bold,
+                      color = palette.orangeFg,
+                    )
+                    Text(
+                      updateState.update.notes,
+                      style = MaterialTheme.typography.bodySmall,
+                      color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Button(
+                      onClick = { onDownloadUpdate(updateState.update) },
+                      colors = ButtonDefaults.buttonColors(containerColor = ZippOrange, contentColor = Color.White),
+                      modifier = Modifier.fillMaxWidth().height(48.dp).testTag("account_download_update_button"),
+                    ) {
+                      Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                      Spacer(Modifier.width(6.dp))
+                      Text("Pobierz i zainstaluj aktualizację", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                  }
+                }
+              }
+              is UpdateCheckState.UpToDate -> {
+                Text(
+                  "Aplikacja jest aktualna.",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = palette.successFg,
+                  fontWeight = FontWeight.Medium,
+                )
+              }
+              is UpdateCheckState.Error -> {
+                Text(
+                  updateState.messagePl,
+                  style = MaterialTheme.typography.bodySmall,
+                  color = palette.dangerFg,
+                )
+              }
+              is UpdateCheckState.NotConfigured -> {
+                Text(
+                  "Podaj repozytorium GitHub (np. login/zipp), aby sprawdzać nowe wydania APK.",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+              else -> Unit
+            }
+
+            if (showRepoEdit) {
+              OutlinedTextField(
+                value = repoDraft,
+                onValueChange = { repoDraft = it },
+                label = { Text("Repozytorium GitHub (login/nazwa)") },
+                placeholder = { Text("np. janek/zipp-app") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("account_github_repo_input"),
+              )
+              OutlinedButton(
+                onClick = { onSaveGithubRepo(repoDraft) },
+                modifier = Modifier.fillMaxWidth().height(48.dp).testTag("account_save_repo_button"),
+              ) {
+                Text("Zapisz źródło i sprawdź", maxLines = 1, overflow = TextOverflow.Ellipsis)
+              }
+            }
+
+            OutlinedButton(
+              enabled = updateState !is UpdateCheckState.Checking,
+              onClick = onCheckUpdates,
+              modifier = Modifier.fillMaxWidth().height(48.dp).testTag("account_check_updates_button"),
+            ) {
+              if (updateState is UpdateCheckState.Checking) {
+                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(8.dp))
+                Text("Sprawdzanie...")
+              } else {
+                Text("Sprawdź aktualizacje", maxLines = 1, overflow = TextOverflow.Ellipsis)
               }
             }
           }

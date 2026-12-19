@@ -16,13 +16,16 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.IgnoreExtraProperties
+import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.ServerTimestamp
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import org.json.JSONArray
@@ -90,18 +93,41 @@ data class CloudUserProfile(
 
 @Keep
 @IgnoreExtraProperties
-data class CloudShipment(
+data class CloudSharedShipment(
   @DocumentId val id: String = "",
-  val userId: String = "",
   val trackingNumber: String = "",
-  val status: String = "",
+  val senderUid: String = "",
+  val senderAccountEmail: String = "",
+  val senderName: String = "",
+  val senderStreet: String = "",
+  val senderZip: String = "",
   val senderCity: String = "",
+  val senderPhone: String = "",
+  val senderEmail: String = "",
   val recipientName: String = "",
+  val recipientStreet: String = "",
+  val recipientZip: String = "",
   val recipientCity: String = "",
+  val recipientPhone: String = "",
+  val recipientEmail: String = "",
+  val shipmentType: String = "PARCEL",
+  val deliveryMethod: String = "COURIER_STANDARD",
+  val parcelSize: String = "B",
+  val weightKg: Double = 1.0,
+  val fragile: Boolean = false,
+  val codAmountPln: Double = 0.0,
   val pricePln: Double = 0.0,
   val labelFormat: String = "PRINTABLE_PDF",
   val digitalCode: String = "",
   val physicalLabelAttached: Boolean = false,
+  val status: String = "AWAITING_DROPOFF",
+  val currentLocationText: String = "",
+  val destinationCode: String = "",
+  val regionCode: String = "",
+  val notes: String = "",
+  val referenceNumber: String = "",
+  val maskRecipientPhone: Boolean = true,
+  val pickupDeadlineAtMs: Long? = null,
   @ServerTimestamp val createdAt: Timestamp? = null,
   @ServerTimestamp val updatedAt: Timestamp? = null,
 )
@@ -113,8 +139,8 @@ class FirestoreSyncRepository(private val db: FirebaseFirestore) {
     )
   )
 
-  private fun requireUserId(): String =
-    Firebase.auth.currentUser?.uid
+  private fun requireUser(): FirebaseUser =
+    Firebase.auth.currentUser
       ?: throw IllegalStateException("Użytkownik musi być zalogowany przez Google.")
 
   suspend fun ensureUserProfile(user: FirebaseUser): Result<CloudUserProfile> {
@@ -162,13 +188,13 @@ class FirestoreSyncRepository(private val db: FirebaseFirestore) {
     }
   }
 
-  fun observeUserShipments(uid: String): Flow<List<CloudShipment>> = flow {
-    if (uid.isBlank()) return@flow
-    val path = "users/$uid/shipments"
+  private fun observeQuery(query: Query, path: String, uid: String): Flow<List<CloudSharedShipment>> = flow {
     emitAll(
-      db.collection("users").document(uid).collection("shipments")
+      query
         .snapshots()
-        .map { snap -> snap.toObjects(CloudShipment::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
+        .map { snap ->
+          snap.toObjects(CloudSharedShipment::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+        }
         .catch { error ->
           val firestoreError =
             generateSequence(error) { it.cause }
@@ -179,42 +205,105 @@ class FirestoreSyncRepository(private val db: FirebaseFirestore) {
           if (ex != null && Firebase.auth.currentUser?.uid == uid) {
             handleFirestoreError(ex, OperationType.LIST, path)
           }
-          throw error
+          emit(emptyList())
         }
     )
   }
 
-  suspend fun syncShipment(shipment: ShipmentEntity): Result<Unit> {
-    var docPath = "users/unauthenticated/shipments/${shipment.trackingNumber}"
+  /**
+   * Observes both shipments created by the signed-in user AND incoming shipments addressed
+   * to their verified Google email so sender and recipient stay synchronized in real time.
+   */
+  fun observeMySharedShipments(
+    uid: String,
+    email: String,
+    isEmailVerified: Boolean,
+  ): Flow<List<CloudSharedShipment>> {
+    if (uid.isBlank()) return flowOf(emptyList())
+    val sentFlow =
+      observeQuery(
+        query = db.collection("shipments").whereEqualTo("senderUid", uid),
+        path = "shipments?senderUid=$uid",
+        uid = uid,
+      )
+    val cleanEmail = email.trim().lowercase()
+    val incomingFlow =
+      if (cleanEmail.isNotBlank() && isEmailVerified) {
+        observeQuery(
+          query = db.collection("shipments").whereEqualTo("recipientEmail", cleanEmail),
+          path = "shipments?recipientEmail=$cleanEmail",
+          uid = uid,
+        )
+      } else {
+        flowOf(emptyList())
+      }
+
+    return combine(sentFlow, incomingFlow) { sent, incoming ->
+      val merged = LinkedHashMap<String, CloudSharedShipment>()
+      sent.forEach { if (it.trackingNumber.isNotBlank()) merged[it.trackingNumber] = it }
+      incoming.forEach { if (it.trackingNumber.isNotBlank()) merged[it.trackingNumber] = it }
+      merged.values.sortedByDescending { it.updatedAt?.toDate()?.time ?: it.createdAt?.toDate()?.time ?: 0L }
+    }
+  }
+
+  suspend fun syncSharedShipment(shipment: ShipmentEntity): Result<Unit> {
+    var docPath = "shipments/${shipment.trackingNumber}"
     return try {
-      val uid = requireUserId()
-      val docRef = db.collection("users").document(uid).collection("shipments").document(shipment.trackingNumber)
+      val user = requireUser()
+      val uid = user.uid
+      val accountEmail = user.email?.trim()?.lowercase().orEmpty().take(180)
+      val docRef = db.collection("shipments").document(shipment.trackingNumber)
       docPath = docRef.path
       val existing = docRef.get().await()
       if (existing.exists()) {
-        docRef.update(
-          mapOf(
+        val updateMap =
+          mapOf<String, Any?>(
             "status" to shipment.status,
+            "currentLocationText" to shipment.currentLocationText.ifBlank { shipment.senderCity }.take(180),
             "physicalLabelAttached" to shipment.physicalLabelAttached,
+            "pickupDeadlineAtMs" to shipment.pickupDeadlineAt?.takeIf { it > 0L },
             "updatedAt" to FieldValue.serverTimestamp(),
-          )
-        ).await()
+          ).filterValues { it != null }
+        docRef.update(updateMap).await()
       } else {
         val payload =
-          mapOf(
-            "userId" to uid,
+          mapOf<String, Any?>(
             "trackingNumber" to shipment.trackingNumber,
-            "status" to shipment.status,
-            "senderCity" to shipment.senderCity.take(80),
-            "recipientName" to shipment.recipientName.take(120),
-            "recipientCity" to shipment.recipientCity.take(80),
-            "pricePln" to shipment.pricePln,
+            "senderUid" to uid,
+            "senderAccountEmail" to accountEmail,
+            "senderName" to shipment.senderName.ifBlank { user.displayName ?: "Nadawca Zipp" }.take(120),
+            "senderStreet" to shipment.senderStreet.take(180),
+            "senderZip" to shipment.senderZip.take(20),
+            "senderCity" to shipment.senderCity.ifBlank { "Polska" }.take(80),
+            "senderPhone" to shipment.senderPhone.take(40),
+            "senderEmail" to shipment.senderEmail.trim().lowercase().ifBlank { accountEmail }.take(180),
+            "recipientName" to shipment.recipientName.ifBlank { "Odbiorca Zipp" }.take(120),
+            "recipientStreet" to shipment.recipientStreet.take(180),
+            "recipientZip" to shipment.recipientZip.take(20),
+            "recipientCity" to shipment.recipientCity.ifBlank { "Polska" }.take(80),
+            "recipientPhone" to shipment.recipientPhone.take(40),
+            "recipientEmail" to shipment.recipientEmail.trim().lowercase().take(180),
+            "shipmentType" to shipment.shipmentType,
+            "deliveryMethod" to shipment.deliveryMethod,
+            "parcelSize" to shipment.parcelSize,
+            "weightKg" to shipment.weightKg.coerceIn(0.1, 1000.0),
+            "fragile" to shipment.fragile,
+            "codAmountPln" to shipment.codAmountPln.coerceIn(0.0, 100000.0),
+            "pricePln" to shipment.pricePln.coerceIn(0.0, 100000.0),
             "labelFormat" to shipment.labelFormat,
             "digitalCode" to shipment.digitalCode.take(16),
             "physicalLabelAttached" to shipment.physicalLabelAttached,
+            "status" to shipment.status,
+            "currentLocationText" to shipment.currentLocationText.ifBlank { shipment.senderCity }.take(180),
+            "destinationCode" to shipment.destinationCode.take(32),
+            "regionCode" to shipment.regionCode.take(16),
+            "notes" to shipment.notes.take(300),
+            "referenceNumber" to shipment.referenceNumber.take(80),
+            "maskRecipientPhone" to shipment.maskRecipientPhone,
+            "pickupDeadlineAtMs" to shipment.pickupDeadlineAt?.takeIf { it > 0L },
             "createdAt" to FieldValue.serverTimestamp(),
             "updatedAt" to FieldValue.serverTimestamp(),
-          )
+          ).filterValues { it != null }
         docRef.set(payload).await()
       }
       Result.success(Unit)
@@ -227,10 +316,10 @@ class FirestoreSyncRepository(private val db: FirebaseFirestore) {
   }
 
   suspend fun deleteShipment(trackingNumber: String): Result<Unit> {
-    var docPath = "users/unauthenticated/shipments/$trackingNumber"
+    var docPath = "shipments/$trackingNumber"
     return try {
-      val uid = requireUserId()
-      val docRef = db.collection("users").document(uid).collection("shipments").document(trackingNumber)
+      requireUser()
+      val docRef = db.collection("shipments").document(trackingNumber)
       docPath = docRef.path
       docRef.delete().await()
       Result.success(Unit)

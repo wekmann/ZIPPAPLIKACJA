@@ -410,12 +410,39 @@ fun CreateShipmentScreen(
               4 -> {
                 Text("Gabaryt paczki:", style = MaterialTheme.typography.titleMedium)
                 ParcelSize.entries.forEach { s ->
+                  val boxHeight = when (s) {
+                    ParcelSize.A -> 14.dp
+                    ParcelSize.B -> 22.dp
+                    ParcelSize.C -> 32.dp
+                  }
                   OptionCard(
                     title = s.labelPl,
                     subtitle = s.dimsPl,
                     trailing = if (s.surchargePln > 0) "+${ZippFormatters.formatPln(s.surchargePln)}" else "w cenie",
                     selected = parcelSize == s,
                     onClick = { parcelSize = s },
+                    leadingIcon = {
+                      Box(modifier = Modifier.width(34.dp).height(34.dp), contentAlignment = Alignment.BottomCenter) {
+                        Box(
+                          modifier =
+                            Modifier
+                              .width(30.dp)
+                              .height(boxHeight)
+                              .background(
+                                if (parcelSize == s) ZippOrange else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                                RoundedCornerShape(4.dp),
+                              ),
+                          contentAlignment = Alignment.Center,
+                        ) {
+                          Text(
+                            s.code,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                          )
+                        }
+                      }
+                    },
                     testTag = "size_${s.code.lowercase()}",
                   )
                 }
@@ -551,9 +578,41 @@ fun CreateShipmentScreen(
                 }
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                  Text("Kwota zamówienia", style = MaterialTheme.typography.titleMedium)
-                  Text(ZippFormatters.formatPln(totalPrice), style = MaterialTheme.typography.titleLarge, color = palette.orangeFg)
+                Surface(
+                  shape = RoundedCornerShape(14.dp),
+                  color = palette.orangeBg,
+                  border = BorderStroke(1.dp, ZippOrange.copy(alpha = 0.35f)),
+                  modifier = Modifier.fillMaxWidth(),
+                ) {
+                  Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                  ) {
+                    PaymentMethodBadge(method = paymentMethod)
+                    Column(modifier = Modifier.weight(1f)) {
+                      Text(
+                        "Wybrano: ${paymentMethod.labelPl}",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                      )
+                      Text(
+                        "Łącznie za przesyłkę",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
+                      )
+                    }
+                    Text(
+                      ZippFormatters.formatPln(totalPrice),
+                      style = MaterialTheme.typography.titleLarge,
+                      color = palette.orangeFg,
+                      maxLines = 1,
+                      softWrap = false,
+                    )
+                  }
                 }
               }
             }

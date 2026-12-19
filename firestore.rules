@@ -13,6 +13,13 @@ service cloud.firestore {
     function existing() { return resource.data; }
     function isSignedIn() { return request.auth != null; }
     function isOwner(userId) { return isSignedIn() && request.auth.uid == userId; }
+    function userEmailLower() {
+      return (isSignedIn() &&
+              request.auth.token.email_verified == true &&
+              request.auth.token.email is string)
+             ? request.auth.token.email.lower()
+             : '';
+    }
     function isAdmin() {
       return isSignedIn() &&
              request.auth.token.email_verified == true &&
@@ -42,6 +49,64 @@ service cloud.firestore {
              (!('physicalLabelAttached' in data) || data.physicalLabelAttached is bool) &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSharedShipment(data, shipmentId) {
+      return data.trackingNumber is string &&
+             data.trackingNumber == shipmentId &&
+             data.trackingNumber.size() >= 8 && data.trackingNumber.size() <= 32 &&
+             data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128 &&
+             data.senderAccountEmail is string &&
+             data.senderAccountEmail.size() >= 0 && data.senderAccountEmail.size() <= 180 &&
+             data.senderAccountEmail == data.senderAccountEmail.lower() &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 120 &&
+             (!('senderStreet' in data) || (data.senderStreet is string && data.senderStreet.size() <= 180)) &&
+             (!('senderZip' in data) || (data.senderZip is string && data.senderZip.size() <= 20)) &&
+             data.senderCity is string && data.senderCity.size() >= 1 && data.senderCity.size() <= 80 &&
+             (!('senderPhone' in data) || (data.senderPhone is string && data.senderPhone.size() <= 40)) &&
+             (!('senderEmail' in data) || (data.senderEmail is string && data.senderEmail.size() <= 180 && data.senderEmail == data.senderEmail.lower())) &&
+             data.recipientName is string && data.recipientName.size() >= 1 && data.recipientName.size() <= 120 &&
+             (!('recipientStreet' in data) || (data.recipientStreet is string && data.recipientStreet.size() <= 180)) &&
+             (!('recipientZip' in data) || (data.recipientZip is string && data.recipientZip.size() <= 20)) &&
+             data.recipientCity is string && data.recipientCity.size() >= 1 && data.recipientCity.size() <= 80 &&
+             (!('recipientPhone' in data) || (data.recipientPhone is string && data.recipientPhone.size() <= 40)) &&
+             data.recipientEmail is string &&
+             data.recipientEmail.size() >= 3 && data.recipientEmail.size() <= 180 &&
+             data.recipientEmail == data.recipientEmail.lower() &&
+             data.shipmentType is string && data.shipmentType in ['PARCEL', 'ENVELOPE', 'NON_STANDARD'] &&
+             data.deliveryMethod is string && data.deliveryMethod in ['LOCKER_STANDARD', 'COURIER_STANDARD', 'LOCKER_EXPRESS', 'COURIER_EXPRESS'] &&
+             data.parcelSize is string && data.parcelSize in ['A', 'B', 'C'] &&
+             data.weightKg is number && data.weightKg > 0 && data.weightKg <= 1000 &&
+             data.fragile is bool &&
+             data.codAmountPln is number && data.codAmountPln >= 0 && data.codAmountPln <= 100000 &&
+             data.pricePln is number && data.pricePln >= 0 && data.pricePln <= 100000 &&
+             data.labelFormat is string && data.labelFormat in ['PRINTABLE_PDF', 'DIGITAL_QR'] &&
+             (!('digitalCode' in data) || (data.digitalCode is string && data.digitalCode.size() <= 16)) &&
+             data.physicalLabelAttached is bool &&
+             data.status is string && data.status in [
+               'CREATED', 'AWAITING_DROPOFF', 'ACCEPTED', 'RECEIVED_AT_SORTING',
+               'SORTING', 'DISPATCHED_TO_HUB', 'RECEIVED_AT_HUB',
+               'ASSIGNED_TO_COURIER', 'OUT_FOR_DELIVERY', 'DELIVERED',
+               'FAILED_DELIVERY', 'RETURNED_TO_SENDER'
+             ] &&
+             data.currentLocationText is string && data.currentLocationText.size() >= 1 && data.currentLocationText.size() <= 180 &&
+             (!('destinationCode' in data) || (data.destinationCode is string && data.destinationCode.size() <= 32)) &&
+             (!('regionCode' in data) || (data.regionCode is string && data.regionCode.size() <= 16)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 300)) &&
+             (!('referenceNumber' in data) || (data.referenceNumber is string && data.referenceNumber.size() <= 80)) &&
+             data.maskRecipientPhone is bool &&
+             (!('pickupDeadlineAtMs' in data) || (data.pickupDeadlineAtMs is int && data.pickupDeadlineAtMs > 0)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isShipmentParticipant(data) {
+      return isSignedIn() && (
+        data.senderUid == request.auth.uid ||
+        (userEmailLower() != '' &&
+         (data.senderAccountEmail == userEmailLower() ||
+          data.recipientEmail == userEmailLower()))
+      );
     }
 
     match /users/{userId} {
@@ -89,6 +154,50 @@ service cloud.firestore {
 
         allow delete: if isValidId(userId) && isValidId(shipmentId) && (isOwner(userId) || isAdmin());
       }
+    }
+
+    match /shipments/{shipmentId} {
+      allow get: if isValidId(shipmentId) && (isShipmentParticipant(existing()) || isAdmin());
+      allow list: if isAdmin() || isShipmentParticipant(existing());
+
+      allow create: if isValidId(shipmentId) &&
+                       isSignedIn() &&
+                       incoming().senderUid == request.auth.uid &&
+                       (userEmailLower() == '' || incoming().senderAccountEmail == userEmailLower()) &&
+                       incoming().keys().hasAll([
+                         'trackingNumber', 'senderUid', 'senderAccountEmail',
+                         'senderName', 'senderCity', 'recipientName', 'recipientCity',
+                         'recipientEmail', 'shipmentType', 'deliveryMethod', 'parcelSize',
+                         'weightKg', 'fragile', 'codAmountPln', 'pricePln', 'labelFormat',
+                         'physicalLabelAttached', 'status', 'currentLocationText',
+                         'maskRecipientPhone', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'trackingNumber', 'senderUid', 'senderAccountEmail',
+                         'senderName', 'senderStreet', 'senderZip', 'senderCity', 'senderPhone', 'senderEmail',
+                         'recipientName', 'recipientStreet', 'recipientZip', 'recipientCity', 'recipientPhone', 'recipientEmail',
+                         'shipmentType', 'deliveryMethod', 'parcelSize', 'weightKg', 'fragile', 'codAmountPln', 'pricePln',
+                         'labelFormat', 'digitalCode', 'physicalLabelAttached', 'status', 'currentLocationText',
+                         'destinationCode', 'regionCode', 'notes', 'referenceNumber', 'maskRecipientPhone',
+                         'pickupDeadlineAtMs', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidSharedShipment(incoming(), shipmentId);
+
+      allow update: if isValidId(shipmentId) &&
+                       isSignedIn() &&
+                       isValidSharedShipment(incoming(), shipmentId) &&
+                       (isAdmin() || !(existing().status in ['DELIVERED', 'RETURNED_TO_SENDER'])) &&
+                       (existing().senderUid == request.auth.uid || isAdmin()) &&
+                       incoming().senderUid == existing().senderUid &&
+                       incoming().senderAccountEmail == existing().senderAccountEmail &&
+                       incoming().trackingNumber == existing().trackingNumber &&
+                       incoming().recipientEmail == existing().recipientEmail &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'status', 'currentLocationText', 'physicalLabelAttached', 'pickupDeadlineAtMs', 'updatedAt'
+                       ]);
+
+      allow delete: if isValidId(shipmentId) && isSignedIn() && (existing().senderUid == request.auth.uid || isAdmin());
     }
   }
 }
