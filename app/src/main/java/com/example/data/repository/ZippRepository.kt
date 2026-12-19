@@ -154,24 +154,24 @@ class ZippRepository(
     creator: UserEntity? = null,
     assignedHubId: Long? = null,
     username: String = "",
-  ): Result<UserEntity> {
+  ): Result<UserEntity> = withContext(Dispatchers.IO) {
     val cleanName = fullName.trim()
     val cleanUsername = username.trim()
     val cleanEmail = email.trim().lowercase().ifBlank {
       if (cleanUsername.isNotBlank()) "${cleanUsername.lowercase()}@pracownik.zipp.local" else ""
     }
-    if (cleanName.length < 3) return Result.failure(IllegalArgumentException("Podaj pełne imię i nazwisko."))
+    if (cleanName.length < 2) return@withContext Result.failure(IllegalArgumentException("Podaj imię i nazwisko."))
     if (cleanEmail.isBlank() || !ZippFormatters.isValidEmail(cleanEmail)) {
-      return Result.failure(IllegalArgumentException("Podaj poprawny adres e-mail."))
+      return@withContext Result.failure(IllegalArgumentException("Podaj poprawny adres e-mail."))
     }
     if (password.length < 8) {
-      return Result.failure(IllegalArgumentException("Hasło musi mieć co najmniej 8 znaków."))
+      return@withContext Result.failure(IllegalArgumentException("Hasło musi mieć co najmniej 8 znaków."))
     }
     if (db.userDao().findByEmail(cleanEmail) != null) {
-      return Result.failure(IllegalArgumentException("Konto z tym adresem e-mail już istnieje."))
+      return@withContext Result.failure(IllegalArgumentException("Konto z tym adresem e-mail już istnieje. Przełącz na Zaloguj się."))
     }
     if (cleanUsername.isNotBlank() && db.userDao().findByUsername(cleanUsername) != null) {
-      return Result.failure(IllegalArgumentException("Konto z tą nazwą użytkownika już istnieje."))
+      return@withContext Result.failure(IllegalArgumentException("Konto z tą nazwą użytkownika już istnieje."))
     }
 
     val existingAdmins = db.userDao().countAdmins()
@@ -212,8 +212,34 @@ class ZippRepository(
     if (creator == null) {
       sessionPrefs.setCurrentUserId(id)
     }
-    return Result.success(saved)
+    Result.success(saved)
   }
+
+  suspend fun loginWithEmailPassword(emailInput: String, password: String): Result<UserEntity> =
+    withContext(Dispatchers.IO) {
+      val cleanEmail = emailInput.trim().lowercase()
+      if (!ZippFormatters.isValidEmail(cleanEmail)) {
+        return@withContext Result.failure(IllegalArgumentException("Podaj poprawny adres e-mail."))
+      }
+      if (password.isBlank()) {
+        return@withContext Result.failure(IllegalArgumentException("Wprowadź hasło."))
+      }
+      val user =
+        db.userDao().findByEmail(cleanEmail)
+          ?: return@withContext Result.failure(
+            IllegalArgumentException("Nie znaleziono konta dla $cleanEmail. Wybierz „Załóż konto”, aby się zarejestrować.")
+          )
+      if (!user.isActive) {
+        return@withContext Result.failure(IllegalStateException("To konto zostało dezaktywowane."))
+      }
+      val ok = PasswordHasher.verify(password.toCharArray(), user.passwordSalt, user.passwordHash)
+      if (!ok) {
+        return@withContext Result.failure(IllegalArgumentException("Nieprawidłowe hasło."))
+      }
+      sessionPrefs.setCurrentUserId(user.id)
+      logAudit(user, "LOGOWANIE_EMAIL", cleanEmail, "Zalogowano kontem e-mail")
+      Result.success(user)
+    }
 
   suspend fun login(loginInput: String, password: String): Result<UserEntity> {
     val cleanLogin = loginInput.trim()

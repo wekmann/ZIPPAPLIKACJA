@@ -6,6 +6,7 @@ import android.net.Uri
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.CacheControl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
@@ -55,6 +56,13 @@ object AppUpdateChecker {
     return if (owner.isNotBlank() && repo.isNotBlank()) "$owner/$repo" else ""
   }
 
+  fun buildDownloadPageUrl(rawRepoSlug: String): String {
+    val slug = normalizeRepoSlug(rawRepoSlug)
+    if (slug.isBlank()) return ""
+    val parts = slug.split('/')
+    return "https://${parts[0].lowercase()}.github.io/${parts[1]}/"
+  }
+
   suspend fun check(
     rawRepoSlug: String,
     currentVersionCode: Int,
@@ -63,9 +71,13 @@ object AppUpdateChecker {
     val slug = normalizeRepoSlug(rawRepoSlug)
     if (slug.isBlank()) return@withContext UpdateCheckState.NotConfigured
 
-    // 1. Fast path: fetch static version.json published by GitHub Actions
-    val versionJsonUrl = "https://github.com/$slug/releases/download/latest/version.json"
-    val fromManifest = fetchFromVersionJson(versionJsonUrl, slug)
+    val ts = System.currentTimeMillis()
+    val parts = slug.split('/')
+    val pagesJsonUrl = "https://${parts[0].lowercase()}.github.io/${parts[1]}/version.json?t=$ts"
+    val releaseJsonUrl = "https://github.com/$slug/releases/download/latest/version.json?t=$ts"
+
+    // 1. Check both GitHub Pages version.json and Releases latest/version.json with cache busting
+    val fromManifest = fetchFromVersionJson(pagesJsonUrl, slug) ?: fetchFromVersionJson(releaseJsonUrl, slug)
     if (fromManifest != null) {
       return@withContext if (fromManifest.versionCode > currentVersionCode) {
         UpdateCheckState.UpdateAvailable(fromManifest)
@@ -80,7 +92,12 @@ object AppUpdateChecker {
 
   private fun fetchFromVersionJson(url: String, slug: String): RemoteAppUpdate? {
     return try {
-      val req = Request.Builder().url(url).header("User-Agent", "ZippAndroid").build()
+      val req =
+        Request.Builder()
+          .url(url)
+          .cacheControl(CacheControl.FORCE_NETWORK)
+          .header("User-Agent", "ZippAndroid")
+          .build()
       client.newCall(req).execute().use { resp ->
         if (!resp.isSuccessful) return null
         val raw = resp.body?.string()?.trim().orEmpty()
@@ -118,6 +135,7 @@ object AppUpdateChecker {
       val req =
         Request.Builder()
           .url("https://api.github.com/repos/$slug/releases/latest")
+          .cacheControl(CacheControl.FORCE_NETWORK)
           .header("Accept", "application/vnd.github+json")
           .header("User-Agent", "ZippAndroid")
           .build()
@@ -151,7 +169,6 @@ object AppUpdateChecker {
         }
         if (apkUrl.isBlank()) apkUrl = htmlUrl
 
-        // Extract numeric build code from release name/body if present, else compare tag/version
         val remoteVer = releaseName.removePrefix("Zipp").trim().removePrefix("v").trim()
         val parsedVersion = isVersionNewer(remoteVer, currentVersionName)
         if (parsedVersion) {

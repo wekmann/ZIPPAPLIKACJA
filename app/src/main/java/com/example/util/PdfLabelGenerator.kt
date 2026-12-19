@@ -8,6 +8,10 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
+import android.text.TextUtils
 import androidx.core.content.FileProvider
 import androidx.core.content.res.ResourcesCompat
 import com.example.R
@@ -53,7 +57,7 @@ object PdfLabelGenerator {
       Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#4A5565")
         textSize = 7.5f
-        typeface = Typeface.create(monoFont, Typeface.NORMAL)
+        typeface = monoFont
       }
     c.drawText(
       "ETYKIETA ZIPP 100×150 mm  |  A4 DO DRUKU",
@@ -78,7 +82,7 @@ object PdfLabelGenerator {
       cutPaint,
     )
 
-    drawLabel(c, labelLeft, labelTop, labelW, labelH, shipment, spaceFont, barlowFont, monoLogo)
+    drawLabel(c, labelLeft, labelTop, labelW, labelH, shipment, spaceFont, barlowFont, monoFont, monoLogo)
 
     doc.finishPage(page)
 
@@ -87,6 +91,80 @@ object PdfLabelGenerator {
     FileOutputStream(outFile).use { doc.writeTo(it) }
     doc.close()
     return outFile
+  }
+
+  private fun makeTextPaint(
+    font: Typeface,
+    sizePt: Float,
+    colorInt: Int = Color.BLACK,
+    bold: Boolean = false,
+  ): TextPaint =
+    TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = colorInt
+      textSize = sizePt
+      typeface = font
+      isFakeBoldText = bold
+    }
+
+  private fun drawFittedSingleLine(
+    c: android.graphics.Canvas,
+    rawText: String,
+    left: Float,
+    baselineY: Float,
+    maxWidth: Float,
+    basePaint: TextPaint,
+    minSizePt: Float = 6.2f,
+    align: Paint.Align = Paint.Align.LEFT,
+  ) {
+    if (maxWidth <= 2f || rawText.isBlank()) return
+    val paint = TextPaint(basePaint).apply { textAlign = Paint.Align.LEFT }
+    while (paint.textSize > minSizePt && paint.measureText(rawText) > maxWidth) {
+      paint.textSize = (paint.textSize - 0.5f).coerceAtLeast(minSizePt)
+    }
+    val clipped = TextUtils.ellipsize(rawText, paint, maxWidth, TextUtils.TruncateAt.END).toString()
+    val w = paint.measureText(clipped)
+    val drawX =
+      when (align) {
+        Paint.Align.CENTER -> left + (maxWidth - w) / 2f
+        Paint.Align.RIGHT -> left + maxWidth - w
+        Paint.Align.LEFT -> left
+      }
+    c.drawText(clipped, drawX, baselineY, paint)
+  }
+
+  private fun drawWrappedLayout(
+    c: android.graphics.Canvas,
+    rawText: String,
+    x: Float,
+    y: Float,
+    maxWidth: Float,
+    maxHeight: Float,
+    basePaint: TextPaint,
+    maxLines: Int,
+    minSizePt: Float = 6.5f,
+  ): Float {
+    if (maxWidth <= 4f || maxHeight <= 4f || rawText.isBlank()) return 0f
+    val paint = TextPaint(basePaint)
+    val clean = rawText.trim().replace("\n", " ")
+    var layout: StaticLayout
+    while (true) {
+      layout =
+        StaticLayout.Builder.obtain(clean, 0, clean.length, paint, maxWidth.toInt().coerceAtLeast(1))
+          .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+          .setLineSpacing(0f, 1.04f)
+          .setIncludePad(false)
+          .setMaxLines(maxLines)
+          .setEllipsize(TextUtils.TruncateAt.END)
+          .build()
+      if (layout.height <= maxHeight || paint.textSize <= minSizePt) break
+      paint.textSize = (paint.textSize - 0.5f).coerceAtLeast(minSizePt)
+    }
+    c.save()
+    c.clipRect(x, y, x + maxWidth, y + maxHeight)
+    c.translate(x, y)
+    layout.draw(c)
+    c.restore()
+    return layout.height.toFloat().coerceAtMost(maxHeight)
   }
 
   private fun drawLabel(
@@ -98,6 +176,7 @@ object PdfLabelGenerator {
     s: ShipmentEntity,
     spaceFont: Typeface,
     barlowFont: Typeface,
+    monoFont: Typeface,
     monoLogo: Boolean,
   ) {
     val pad = 2.5f * MM_TO_PT
@@ -129,17 +208,21 @@ object PdfLabelGenerator {
       ?: DeliveryMethod.COURIER_STANDARD
     val size = runCatching { ParcelSize.valueOf(s.parcelSize) }.getOrNull() ?: ParcelSize.A
 
-    // Row heights (mm converted to pt)
-    val r1H = 20f * MM_TO_PT
-    val r2H = 11f * MM_TO_PT
-    val r3bH = 10f * MM_TO_PT
-    val r4H = 42f * MM_TO_PT
-    val r5H = 13f * MM_TO_PT
+    // Balanced row heights with generous breathing room
+    val r1H = 21f * MM_TO_PT
+    val r2H = 13f * MM_TO_PT
+    val r3bH = 13f * MM_TO_PT
+    val r4H = 41f * MM_TO_PT
+    val r5H = 15f * MM_TO_PT
     val r3H = lh - (r1H + r2H + r3bH + r4H + r5H)
 
+    val cellPad = 3.5f
     var cy = ly
 
-    // --- Row 1: Region | Zipp Logo + service chip | Destination ---
+    val labelSmall = makeTextPaint(barlowFont, 6.2f, Color.parseColor("#344054"), bold = true)
+    val bigBold = makeTextPaint(barlowFont, 17.5f, Color.BLACK, bold = true)
+
+    // --- Row 1: Rejon | Zipp Logo + service chip | Destynacja ---
     val c1W = lw * 0.24f
     val c3W = lw * 0.30f
     val c2W = lw - c1W - c3W
@@ -147,232 +230,361 @@ object PdfLabelGenerator {
     c.drawLine(lx + c1W, cy, lx + c1W, cy + r1H, thinLine)
     c.drawLine(lx + c1W + c2W, cy, lx + c1W + c2W, cy + r1H, thinLine)
 
-    val labelSmall =
-      Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#333333")
-        textSize = 6.2f
-        typeface = Typeface.create(barlowFont, Typeface.BOLD)
-      }
-    val bigBold =
-      Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.BLACK
-        textSize = 18f
-        typeface = Typeface.create(barlowFont, Typeface.BOLD)
-      }
+    // Col 1: REJON
+    c.save()
+    c.clipRect(lx, cy, lx + c1W, cy + r1H)
+    c.drawText("REJON", lx + cellPad, cy + 9f, labelSmall)
+    drawFittedSingleLine(
+      c = c,
+      rawText = s.regionCode.ifBlank { "R00" },
+      left = lx + cellPad,
+      baselineY = cy + 31f,
+      maxWidth = c1W - cellPad * 2,
+      basePaint = bigBold,
+      minSizePt = 10f,
+    )
+    c.restore()
 
-    c.drawText("REJON", lx + 3f, cy + 8.5f, labelSmall)
-    c.drawText(s.regionCode, lx + 3f, cy + 28f, bigBold)
-
-    // Zipp Logo mark (mini)
-    val logoSize = 18f
-    val logoX = lx + c1W + 14f
+    // Col 2: Centered Zipp logo + service chip
+    c.save()
+    c.clipRect(lx + c1W, cy, lx + c1W + c2W, cy + r1H)
+    val logoSize = 17f
+    val wordPaint = makeTextPaint(spaceFont, 17f, Color.BLACK, bold = true).apply {
+      letterSpacing = -0.04f
+    }
+    val wordW = wordPaint.measureText("Zipp")
+    val totalLogoW = logoSize + 5f + wordW
+    val logoX = lx + c1W + (c2W - totalLogoW) / 2f
     val logoY = cy + 6f
     val logoBg =
       Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = if (monoLogo) Color.parseColor("#111111") else Color.parseColor("#FF5B1F")
       }
-    c.drawRoundRect(RectF(logoX, logoY, logoX + logoSize, logoY + logoSize), 4.5f, 4.5f, logoBg)
+    c.drawRoundRect(RectF(logoX, logoY, logoX + logoSize, logoY + logoSize), 4.2f, 4.2f, logoBg)
     val zPaint =
       Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
         style = Paint.Style.STROKE
-        strokeWidth = 2.1f
+        strokeWidth = 2.0f
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
       }
-    val path =
+    val zPath =
       android.graphics.Path().apply {
         moveTo(logoX + logoSize * 0.29f, logoY + logoSize * 0.32f)
         lineTo(logoX + logoSize * 0.71f, logoY + logoSize * 0.32f)
         lineTo(logoX + logoSize * 0.29f, logoY + logoSize * 0.68f)
         lineTo(logoX + logoSize * 0.71f, logoY + logoSize * 0.68f)
       }
-    c.drawPath(path, zPaint)
-    val tickPaint = Paint(zPaint).apply { strokeWidth = 1.25f }
-    c.drawLine(logoX + 2.4f, logoY + logoSize * 0.32f, logoX + 3.4f, logoY + logoSize * 0.32f, tickPaint)
-    c.drawLine(logoX + 2.4f, logoY + logoSize * 0.68f, logoX + 3.4f, logoY + logoSize * 0.68f, tickPaint)
-
-    val wordPaint =
-      Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.BLACK
-        textSize = 18f
-        letterSpacing = -0.04f
-        typeface = Typeface.create(spaceFont, Typeface.BOLD)
-      }
+    c.drawPath(zPath, zPaint)
+    val tickPaint = Paint(zPaint).apply { strokeWidth = 1.2f }
+    c.drawLine(logoX + 2.2f, logoY + logoSize * 0.32f, logoX + 3.2f, logoY + logoSize * 0.32f, tickPaint)
+    c.drawLine(logoX + 2.2f, logoY + logoSize * 0.68f, logoX + 3.2f, logoY + logoSize * 0.68f, tickPaint)
     c.drawText("Zipp", logoX + logoSize + 5f, logoY + logoSize - 3f, wordPaint)
 
-    // Service chip
-    val chipRect = RectF(lx + c1W + 14f, cy + 31f, lx + c1W + c2W - 14f, cy + 45f)
+    val chipRect = RectF(lx + c1W + 10f, cy + 31f, lx + c1W + c2W - 10f, cy + 46f)
     if (method.isExpress) {
       c.drawRoundRect(chipRect, 2.5f, 2.5f, fillBlack)
     } else {
       c.drawRoundRect(chipRect, 2.5f, 2.5f, thinLine)
     }
-    val chipPaint =
-      Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = if (method.isExpress) Color.WHITE else Color.BLACK
-        textSize = 7.8f
-        textAlign = Paint.Align.CENTER
-        typeface = Typeface.create(barlowFont, Typeface.BOLD)
-      }
-    c.drawText(method.chipPl.uppercase(), chipRect.centerX(), chipRect.centerY() + 2.8f, chipPaint)
+    val chipPaint = makeTextPaint(
+      barlowFont,
+      7.8f,
+      if (method.isExpress) Color.WHITE else Color.BLACK,
+      bold = true,
+    )
+    drawFittedSingleLine(
+      c = c,
+      rawText = method.chipPl.uppercase(),
+      left = chipRect.left + 3f,
+      baselineY = chipRect.centerY() + 2.7f,
+      maxWidth = chipRect.width() - 6f,
+      basePaint = chipPaint,
+      minSizePt = 5.5f,
+      align = Paint.Align.CENTER,
+    )
+    c.restore()
 
-    c.drawText("DESTYNACJA", lx + c1W + c2W + 4f, cy + 8.5f, labelSmall)
-    val destPaint = Paint(bigBold).apply { textSize = 16.5f }
-    c.drawText(s.destinationCode, lx + c1W + c2W + 4f, cy + 28f, destPaint)
+    // Col 3: DESTYNACJA
+    c.save()
+    c.clipRect(lx + c1W + c2W, cy, lx + lw, cy + r1H)
+    c.drawText("DESTYNACJA", lx + c1W + c2W + cellPad, cy + 9f, labelSmall)
+    drawFittedSingleLine(
+      c = c,
+      rawText = s.destinationCode.ifBlank { "PL" },
+      left = lx + c1W + c2W + cellPad,
+      baselineY = cy + 31f,
+      maxWidth = c3W - cellPad * 2,
+      basePaint = makeTextPaint(barlowFont, 16f, Color.BLACK, bold = true),
+      minSizePt = 9f,
+    )
+    c.restore()
     cy += r1H
 
     // --- Row 2: Pobranie | Gabaryt | Waga ---
-    val r2c1 = lw * 0.44f
-    val r2c2 = lw * 0.24f
+    val r2c1 = lw * 0.42f
+    val r2c2 = lw * 0.28f
+    val r2c3 = lw - r2c1 - r2c2
     c.drawLine(lx, cy + r2H, lx + lw, cy + r2H, stroke)
     c.drawLine(lx + r2c1, cy, lx + r2c1, cy + r2H, thinLine)
     c.drawLine(lx + r2c1 + r2c2, cy, lx + r2c1 + r2c2, cy + r2H, thinLine)
 
-    val valBold =
-      Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.BLACK
-        textSize = 11.5f
-        typeface = Typeface.create(barlowFont, Typeface.BOLD)
-      }
-    c.drawText("POBRANIE", lx + 3f, cy + 8.5f, labelSmall)
+    val valBold = makeTextPaint(barlowFont, 11.5f, Color.BLACK, bold = true)
+
+    c.save()
+    c.clipRect(lx, cy, lx + r2c1, cy + r2H)
+    c.drawText("POBRANIE", lx + cellPad, cy + 9f, labelSmall)
     val codText = if (s.codAmountPln > 0.0) ZippFormatters.formatPln(s.codAmountPln) else "brak"
-    c.drawText(codText, lx + 3f, cy + 22f, valBold)
+    drawFittedSingleLine(
+      c = c,
+      rawText = codText,
+      left = lx + cellPad,
+      baselineY = cy + 25f,
+      maxWidth = r2c1 - cellPad * 2,
+      basePaint = valBold,
+      minSizePt = 7.5f,
+    )
+    c.restore()
 
-    c.drawText("GABARYT", lx + r2c1 + 4f, cy + 8.5f, labelSmall)
-    val gabBox = RectF(lx + r2c1 + 42f, cy + 4f, lx + r2c1 + r2c2 - 6f, cy + r2H - 4f)
+    c.save()
+    c.clipRect(lx + r2c1, cy, lx + r2c1 + r2c2, cy + r2H)
+    c.drawText("GAB.", lx + r2c1 + cellPad, cy + 9f, labelSmall)
+    val boxSide = (r2H - 8f).coerceAtMost(22f)
+    val gabBox = RectF(
+      lx + r2c1 + r2c2 - cellPad - boxSide,
+      cy + (r2H - boxSide) / 2f,
+      lx + r2c1 + r2c2 - cellPad,
+      cy + (r2H + boxSide) / 2f,
+    )
     c.drawRect(gabBox, fillBlack)
-    val gabTxt =
-      Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
-        textSize = 13f
-        textAlign = Paint.Align.CENTER
-        typeface = Typeface.create(barlowFont, Typeface.BOLD)
-      }
-    c.drawText(size.code, gabBox.centerX(), gabBox.centerY() + 4.8f, gabTxt)
+    val gabTxt = makeTextPaint(barlowFont, 13f, Color.WHITE, bold = true)
+    drawFittedSingleLine(
+      c = c,
+      rawText = size.code,
+      left = gabBox.left + 1f,
+      baselineY = gabBox.centerY() + 4.5f,
+      maxWidth = gabBox.width() - 2f,
+      basePaint = gabTxt,
+      align = Paint.Align.CENTER,
+    )
+    c.restore()
 
-    c.drawText("WAGA", lx + r2c1 + r2c2 + 4f, cy + 8.5f, labelSmall)
-    c.drawText(ZippFormatters.formatKg(s.weightKg), lx + r2c1 + r2c2 + 4f, cy + 22f, valBold)
+    c.save()
+    c.clipRect(lx + r2c1 + r2c2, cy, lx + lw, cy + r2H)
+    c.drawText("WAGA", lx + r2c1 + r2c2 + cellPad, cy + 9f, labelSmall)
+    drawFittedSingleLine(
+      c = c,
+      rawText = ZippFormatters.formatKg(s.weightKg),
+      left = lx + r2c1 + r2c2 + cellPad,
+      baselineY = cy + 25f,
+      maxWidth = r2c3 - cellPad * 2,
+      basePaint = valBold,
+      minSizePt = 8f,
+    )
+    c.restore()
     cy += r2H
 
-    // --- Row 3: Odbiorca ---
+    // --- Row 3: Odbiorca (dynamic non-overlapping layout) ---
     c.drawLine(lx, cy + r3H, lx + lw, cy + r3H, stroke)
-    c.drawText("ODBIORCA", lx + 4f, cy + 10f, labelSmall)
+    c.save()
+    c.clipRect(lx, cy, lx + lw, cy + r3H)
+    c.drawText("ODBIORCA", lx + cellPad, cy + 10f, labelSmall)
 
+    var badgeReserve = 0f
     if (s.fragile) {
-      val badgeRect = RectF(lx + lw - 48f, cy + 4f, lx + lw - 4f, cy + 19f)
+      val badgeW = 46f
+      badgeReserve = badgeW + 6f
+      val badgeRect = RectF(lx + lw - cellPad - badgeW, cy + 4f, lx + lw - cellPad, cy + 19f)
       c.drawRect(badgeRect, fillBlack)
-      val frTxt =
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-          color = Color.WHITE
-          textSize = 8.5f
-          textAlign = Paint.Align.CENTER
-          typeface = Typeface.create(barlowFont, Typeface.BOLD)
-        }
-      c.drawText("KRUCHE", badgeRect.centerX(), badgeRect.centerY() + 3f, frTxt)
+      drawFittedSingleLine(
+        c = c,
+        rawText = "KRUCHE",
+        left = badgeRect.left + 2f,
+        baselineY = badgeRect.centerY() + 3f,
+        maxWidth = badgeRect.width() - 4f,
+        basePaint = makeTextPaint(barlowFont, 8.2f, Color.WHITE, bold = true),
+        align = Paint.Align.CENTER,
+      )
     }
 
-    val namePaint =
-      Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.BLACK
-        textSize = 19f
-        typeface = Typeface.create(barlowFont, Typeface.BOLD)
-      }
-    val streetPaint =
-      Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.BLACK
-        textSize = 13.5f
-        typeface = Typeface.create(barlowFont, Typeface.NORMAL)
-      }
-    val cityPaint =
-      Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.BLACK
-        textSize = 18.5f
-        typeface = Typeface.create(barlowFont, Typeface.BOLD)
-      }
-    val telPaint =
-      Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#222222")
-        textSize = 9.5f
-        typeface = Typeface.create(barlowFont, Typeface.NORMAL)
-      }
+    val namePaint = makeTextPaint(spaceFont, 15.5f, Color.BLACK, bold = true)
+    val streetPaint = makeTextPaint(spaceFont, 11.5f, Color.BLACK, bold = false)
+    val cityPaint = makeTextPaint(spaceFont, 14.5f, Color.BLACK, bold = true)
+    val telPaint = makeTextPaint(spaceFont, 9.2f, Color.parseColor("#344054"), bold = false)
 
-    c.drawText(s.recipientName.take(28), lx + 4f, cy + 31f, namePaint)
-    c.drawText(s.recipientStreet.take(36), lx + 4f, cy + 50f, streetPaint)
-    c.drawText("${s.recipientZip} ${s.recipientCity}".take(28), lx + 4f, cy + 74f, cityPaint)
-    val tel = if (s.maskRecipientPhone) ZippFormatters.maskPhone(s.recipientPhone) else s.recipientPhone
-    c.drawText("tel. $tel", lx + 4f, cy + 92f, telPaint)
+    val boxBottom = cy + r3H - 4f
+    var textY = cy + 15f
+    val fullTextW = lw - cellPad * 2
+
+    val nameH = drawWrappedLayout(
+      c = c,
+      rawText = s.recipientName,
+      x = lx + cellPad,
+      y = textY,
+      maxWidth = (fullTextW - badgeReserve).coerceAtLeast(40f),
+      maxHeight = (boxBottom - textY).coerceAtMost(38f),
+      basePaint = namePaint,
+      maxLines = 2,
+      minSizePt = 10f,
+    )
+    textY += nameH + 4f
+
+    val streetH = drawWrappedLayout(
+      c = c,
+      rawText = s.recipientStreet,
+      x = lx + cellPad,
+      y = textY,
+      maxWidth = fullTextW,
+      maxHeight = (boxBottom - textY).coerceAtMost(28f),
+      basePaint = streetPaint,
+      maxLines = 2,
+      minSizePt = 8.5f,
+    )
+    textY += streetH + 4f
+
+    val cityH = drawWrappedLayout(
+      c = c,
+      rawText = "${s.recipientZip} ${s.recipientCity}".trim(),
+      x = lx + cellPad,
+      y = textY,
+      maxWidth = fullTextW,
+      maxHeight = (boxBottom - textY).coerceAtMost(34f),
+      basePaint = cityPaint,
+      maxLines = 2,
+      minSizePt = 9.5f,
+    )
+    textY += cityH + 5f
+
+    if (textY + 11f <= boxBottom) {
+      val tel = if (s.maskRecipientPhone) ZippFormatters.maskPhone(s.recipientPhone) else s.recipientPhone
+      drawFittedSingleLine(
+        c = c,
+        rawText = "tel. $tel",
+        left = lx + cellPad,
+        baselineY = textY + 9f,
+        maxWidth = fullTextW,
+        basePaint = telPaint,
+      )
+    }
+    c.restore()
     cy += r3H
 
-    // --- Row 3b: Nadawca compact ---
+    // --- Row 3b: Nadawca (2-line wrapped, clipped) ---
     c.drawLine(lx, cy + r3bH, lx + lw, cy + r3bH, stroke)
-    val senderPaint =
-      Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.BLACK
-        textSize = 7.6f
-        typeface = Typeface.create(barlowFont, Typeface.NORMAL)
-      }
-    c.drawText("NADAWCA", lx + 4f, cy + 9f, labelSmall)
-    c.drawText(
-      "${s.senderName} · ${s.senderStreet}, ${s.senderZip} ${s.senderCity}".take(62),
-      lx + 4f,
-      cy + 20f,
-      senderPaint,
+    c.save()
+    c.clipRect(lx, cy, lx + lw, cy + r3bH)
+    c.drawText("NADAWCA", lx + cellPad, cy + 9f, labelSmall)
+    val senderPaint = makeTextPaint(spaceFont, 7.6f, Color.BLACK, bold = false)
+    val senderSummary =
+      listOf(
+        s.senderName.trim(),
+        listOf(s.senderStreet.trim(), "${s.senderZip} ${s.senderCity}".trim())
+          .filter { it.isNotBlank() }
+          .joinToString(", "),
+      ).filter { it.isNotBlank() }.joinToString(" · ")
+    drawWrappedLayout(
+      c = c,
+      rawText = senderSummary,
+      x = lx + cellPad,
+      y = cy + 12.5f,
+      maxWidth = lw - cellPad * 2,
+      maxHeight = r3bH - 14.5f,
+      basePaint = senderPaint,
+      maxLines = 2,
+      minSizePt = 6.2f,
     )
+    c.restore()
     cy += r3bH
 
     // --- Row 4: Code128 barcode + QR ---
     c.drawLine(lx, cy + r4H, lx + lw, cy + r4H, stroke)
-    val qrSize = 31f * MM_TO_PT
-    val bcW = lw - qrSize - 14f
+    c.save()
+    c.clipRect(lx, cy, lx + lw, cy + r4H)
+    val qrSize = 30f * MM_TO_PT
+    val bcW = (lw - qrSize - 14f).coerceAtLeast(60f)
     val bcBmp = BarcodeQrGenerator.createCode128Bitmap(s.trackingNumber, 720, 180)
     val bcDst = RectF(lx + 4f, cy + 6f, lx + 4f + bcW, cy + 6f + 22f * MM_TO_PT)
     c.drawBitmap(bcBmp, null, bcDst, null)
     bcBmp.recycle()
 
-    val trkPaint =
-      Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.BLACK
-        textSize = 11.5f
-        textAlign = Paint.Align.CENTER
-        typeface = Typeface.create(barlowFont, Typeface.BOLD)
-      }
-    c.drawText(
-      ZippFormatters.groupTracking(s.trackingNumber),
-      bcDst.centerX(),
-      bcDst.bottom + 14f,
-      trkPaint,
+    val trkPaint = makeTextPaint(monoFont, 10.5f, Color.BLACK, bold = true)
+    drawFittedSingleLine(
+      c = c,
+      rawText = ZippFormatters.groupTracking(s.trackingNumber),
+      left = bcDst.left,
+      baselineY = bcDst.bottom + 14f,
+      maxWidth = bcDst.width(),
+      basePaint = trkPaint,
+      minSizePt = 7f,
+      align = Paint.Align.CENTER,
     )
 
     val qrBmp = BarcodeQrGenerator.createQrBitmap("ZIPP:${s.trackingNumber}", 360)
     val qrDst = RectF(lx + lw - qrSize - 4f, cy + 6f, lx + lw - 4f, cy + 6f + qrSize)
     c.drawBitmap(qrBmp, null, qrDst, null)
     qrBmp.recycle()
+    c.restore()
     cy += r4H
 
-    // --- Row 5: Uwagi | Nr ref | Data ---
-    val r5c1 = lw * 0.56f
-    val r5c2 = lw * 0.24f
+    // --- Row 5: Uwagi | Nr ref | Data (strictly clipped per column!) ---
+    val r5c1 = lw * 0.50f
+    val r5c2 = lw * 0.28f
+    val r5c3 = lw - r5c1 - r5c2
     c.drawLine(lx + r5c1, cy, lx + r5c1, cy + r5H, thinLine)
     c.drawLine(lx + r5c1 + r5c2, cy, lx + r5c1 + r5c2, cy + r5H, thinLine)
 
-    val smallVal =
-      Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.BLACK
-        textSize = 7.4f
-        typeface = Typeface.create(barlowFont, Typeface.NORMAL)
-      }
-    c.drawText("UWAGI", lx + 3f, cy + 8.5f, labelSmall)
-    c.drawText((s.notes.ifBlank { "brak" }).take(42), lx + 3f, cy + 20f, smallVal)
+    val smallVal = makeTextPaint(spaceFont, 7.2f, Color.BLACK, bold = false)
+    val smallValBold = makeTextPaint(monoFont, 7.0f, Color.BLACK, bold = true)
 
-    c.drawText("NR REF", lx + r5c1 + 3f, cy + 8.5f, labelSmall)
+    c.save()
+    c.clipRect(lx, cy, lx + r5c1, cy + r5H)
+    c.drawText("UWAGI", lx + cellPad, cy + 9f, labelSmall)
+    drawWrappedLayout(
+      c = c,
+      rawText = s.notes.ifBlank { "brak" },
+      x = lx + cellPad,
+      y = cy + 12.5f,
+      maxWidth = r5c1 - cellPad * 2,
+      maxHeight = r5H - 14.5f,
+      basePaint = smallVal,
+      maxLines = 2,
+      minSizePt = 5.8f,
+    )
+    c.restore()
+
+    c.save()
+    c.clipRect(lx + r5c1, cy, lx + r5c1 + r5c2, cy + r5H)
+    c.drawText("NR REF", lx + r5c1 + cellPad, cy + 9f, labelSmall)
     val refOrCode =
       if (s.digitalCode.isNotBlank()) "KOD ${ZippFormatters.groupDigitalCode(s.digitalCode)}"
       else s.referenceNumber.ifBlank { "—" }
-    c.drawText(refOrCode.take(16), lx + r5c1 + 3f, cy + 20f, smallVal)
+    drawWrappedLayout(
+      c = c,
+      rawText = refOrCode,
+      x = lx + r5c1 + cellPad,
+      y = cy + 12.5f,
+      maxWidth = r5c2 - cellPad * 2,
+      maxHeight = r5H - 14.5f,
+      basePaint = smallValBold,
+      maxLines = 2,
+      minSizePt = 5.6f,
+    )
+    c.restore()
 
-    c.drawText("DATA", lx + r5c1 + r5c2 + 3f, cy + 8.5f, labelSmall)
-    c.drawText(ZippFormatters.formatDate(s.createdAt), lx + r5c1 + r5c2 + 3f, cy + 20f, smallVal)
+    c.save()
+    c.clipRect(lx + r5c1 + r5c2, cy, lx + lw, cy + r5H)
+    c.drawText("DATA", lx + r5c1 + r5c2 + cellPad, cy + 9f, labelSmall)
+    drawFittedSingleLine(
+      c = c,
+      rawText = ZippFormatters.formatDate(s.createdAt),
+      left = lx + r5c1 + r5c2 + cellPad,
+      baselineY = cy + 23f,
+      maxWidth = r5c3 - cellPad * 2,
+      basePaint = smallValBold,
+      minSizePt = 5.8f,
+    )
+    c.restore()
   }
 
   fun sharePdf(context: Context, file: File) {

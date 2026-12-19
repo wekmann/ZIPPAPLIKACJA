@@ -4,7 +4,10 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -24,6 +27,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
@@ -32,7 +37,9 @@ import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.NotificationsOff
+import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.Button
@@ -93,16 +100,19 @@ fun AccountScreen(
   notifications: List<NotificationEntity>,
   monoLogo: Boolean = false,
   onToggleMonoLogo: (Boolean) -> Unit = {},
+  isCloudSynced: Boolean = false,
   activeGithubRepo: String = "",
   updateState: UpdateCheckState = UpdateCheckState.Idle,
   onSaveGithubRepo: (String) -> Unit = {},
   onCheckUpdates: () -> Unit = {},
   onDownloadUpdate: (RemoteAppUpdate) -> Unit = {},
+  onOpenDownloadSite: () -> Unit = {},
   onSignOutComplete: () -> Unit,
   onMarkAllRead: () -> Unit,
   onMarkNotificationRead: (Long) -> Unit,
   onSendCheckNotification: () -> Unit,
   onOpenTracking: (String) -> Unit,
+  listState: LazyListState = rememberLazyListState(),
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
@@ -144,6 +154,7 @@ fun AccountScreen(
     }
 
   LazyColumn(
+    state = listState,
     modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
     contentPadding = PaddingValues(16.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
@@ -221,20 +232,27 @@ fun AccountScreen(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                       ) {
                         Icon(
-                          Icons.Outlined.CloudDone,
+                          if (isCloudSynced) Icons.Outlined.CloudDone else Icons.Outlined.PhoneAndroid,
                           contentDescription = null,
-                          tint = palette.successFg,
+                          tint = if (isCloudSynced) palette.successFg else MaterialTheme.colorScheme.onSurfaceVariant,
                           modifier = Modifier.size(16.dp),
                         )
                         Text(
-                          "Konto aktywne",
+                          if (isCloudSynced) "Synchronizacja Google" else "Konto lokalne",
                           style = MaterialTheme.typography.labelSmall,
-                          color = palette.successFg,
+                          color = if (isCloudSynced) palette.successFg else MaterialTheme.colorScheme.onSurfaceVariant,
                           maxLines = 1,
                         )
                       }
                     }
                   }
+                }
+                if (!isCloudSynced) {
+                  Text(
+                    "Konto e-mail przechowuje przesyłki lokalnie na tym urządzeniu. Do synchronizacji paczek między telefonami użyj konta Google.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
                 }
                 OutlinedButton(
                   onClick = { GoogleAuthHelper.signOut(credentialManager, scope, onSignOutComplete) },
@@ -265,7 +283,11 @@ fun AccountScreen(
       item(key = "my_shipments") {
         ZippEntrance(delayMs = 80) {
           Surface(
-            modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .widthIn(max = 760.dp)
+                .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)),
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
@@ -347,7 +369,11 @@ fun AccountScreen(
     item(key = "notifications") {
       ZippEntrance(delayMs = 120) {
         Surface(
-          modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
+          modifier =
+            Modifier
+              .fillMaxWidth()
+              .widthIn(max = 760.dp)
+              .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)),
           shape = RoundedCornerShape(20.dp),
           color = MaterialTheme.colorScheme.surface,
           border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
@@ -549,7 +575,11 @@ fun AccountScreen(
         var showRepoEdit by remember(activeGithubRepo) { mutableStateOf(activeGithubRepo.isBlank()) }
 
         Surface(
-          modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
+          modifier =
+            Modifier
+              .fillMaxWidth()
+              .widthIn(max = 760.dp)
+              .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)),
           shape = RoundedCornerShape(20.dp),
           color = MaterialTheme.colorScheme.surface,
           border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
@@ -675,6 +705,16 @@ fun AccountScreen(
                 Text("Sprawdzanie...")
               } else {
                 Text("Sprawdź aktualizacje", maxLines = 1, overflow = TextOverflow.Ellipsis)
+              }
+            }
+            if (activeGithubRepo.isNotBlank()) {
+              OutlinedButton(
+                onClick = onOpenDownloadSite,
+                modifier = Modifier.fillMaxWidth().height(48.dp).testTag("account_open_download_site_button"),
+              ) {
+                Icon(Icons.Outlined.OpenInBrowser, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Strona pobierania (.apk)", maxLines = 1, overflow = TextOverflow.Ellipsis)
               }
             }
           }

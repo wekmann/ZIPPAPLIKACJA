@@ -2,10 +2,15 @@ package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -23,8 +28,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -64,6 +71,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
@@ -101,6 +109,7 @@ fun TrackingScreen(
   onOpenPdf: (ShipmentEntity) -> Unit,
   onSharePdf: (ShipmentEntity) -> Unit,
   onCopied: (String) -> Unit = {},
+  listState: LazyListState = rememberLazyListState(),
   modifier: Modifier = Modifier,
 ) {
   val palette = LocalZippColors.current
@@ -128,6 +137,7 @@ fun TrackingScreen(
   }
 
   LazyColumn(
+    state = listState,
     modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
@@ -190,7 +200,7 @@ fun TrackingScreen(
                     onSearch(s.trackingNumber)
                   },
                   label = { Text(s.trackingNumber.takeLast(6), maxLines = 1) },
-                  modifier = Modifier.testTag("tracking_chip_${s.trackingNumber}"),
+                  modifier = Modifier.animateItem().testTag("tracking_chip_${s.trackingNumber}"),
                 )
               }
             }
@@ -238,7 +248,11 @@ fun TrackingScreen(
       item(key = "track_summary_${shipment.trackingNumber}") {
         ZippEntrance(delayMs = 0) {
           Surface(
-            modifier = Modifier.fillMaxWidth().widthIn(max = 840.dp),
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .widthIn(max = 840.dp)
+                .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)),
             shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
@@ -380,7 +394,11 @@ fun TrackingScreen(
       item(key = "track_label_${shipment.trackingNumber}") {
         ZippEntrance(delayMs = 55) {
           Surface(
-            modifier = Modifier.fillMaxWidth().widthIn(max = 840.dp),
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .widthIn(max = 840.dp)
+                .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)),
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
@@ -408,8 +426,13 @@ fun TrackingScreen(
               AnimatedContent(
                 targetState = previewTab,
                 transitionSpec = {
-                  if (reduced) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
-                  else fadeIn(tween(200)) togetherWith fadeOut(tween(140))
+                  if (reduced) {
+                    fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                  } else {
+                    val dir = if (targetState > initialState) 1 else -1
+                    (fadeIn(tween(180)) + slideInHorizontally(tween(180)) { dir * it / 12 }) togetherWith
+                      (fadeOut(tween(120)) + slideOutHorizontally(tween(120)) { -dir * it / 12 })
+                  }
                 },
                 label = "labelPreviewSwitch",
               ) { tab ->
@@ -517,13 +540,26 @@ private fun DeliveryMilestoneStrip(status: ShipmentStatus, reduced: Boolean) {
         val reached = currentOrder >= m.minOrder
         val dotColor by animateColorAsState(
           targetValue = if (reached) ZippOrange else MaterialTheme.colorScheme.surfaceVariant,
-          animationSpec = tween(if (reduced) 0 else 250),
+          animationSpec = tween(if (reduced) 0 else 220),
           label = "milestoneDot",
+        )
+        val iconScale by animateFloatAsState(
+          targetValue = if (reached) 1.06f else 0.94f,
+          animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+          label = "milestoneScale",
         )
         val iconTint = if (reached) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
           Box(
-            modifier = Modifier.size(34.dp).clip(CircleShape).background(dotColor),
+            modifier =
+              Modifier
+                .size(34.dp)
+                .graphicsLayer {
+                  scaleX = iconScale
+                  scaleY = iconScale
+                }
+                .clip(CircleShape)
+                .background(dotColor),
             contentAlignment = Alignment.Center,
           ) {
             Icon(m.icon, contentDescription = m.label, tint = iconTint, modifier = Modifier.size(18.dp))

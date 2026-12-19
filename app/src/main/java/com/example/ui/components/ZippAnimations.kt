@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -11,12 +12,18 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
@@ -28,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -41,7 +49,7 @@ import com.example.ui.theme.ZippOrange
 import kotlinx.coroutines.delay
 
 /**
- * Single-Animatable staggered GPU entrance (zero relayout, minimal heap allocation).
+ * Single-Animatable staggered GPU entrance (zero relayout, minimal latency).
  */
 @Composable
 fun ZippEntrance(
@@ -50,16 +58,17 @@ fun ZippEntrance(
   content: @Composable () -> Unit,
 ) {
   val reduced = LocalReducedMotion.current
+  val cappedDelay = delayMs.coerceIn(0, 60)
   val progress = remember { Animatable(if (reduced) 1f else 0f) }
 
   LaunchedEffect(reduced) {
     if (reduced) {
       progress.snapTo(1f)
     } else if (progress.value < 1f) {
-      if (delayMs > 0) delay(delayMs.toLong())
+      if (cappedDelay > 0) delay(cappedDelay.toLong())
       progress.animateTo(
         targetValue = 1f,
-        animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMedium),
       )
     }
   }
@@ -68,13 +77,75 @@ fun ZippEntrance(
     modifier = modifier.graphicsLayer {
       val p = progress.value
       alpha = p.coerceIn(0f, 1f)
-      translationY = (1f - p) * 26f
+      translationY = (1f - p) * 18f
       val s = 0.985f + 0.015f * p
       scaleX = s
       scaleY = s
     }
   ) {
     content()
+  }
+}
+
+/**
+ * Smooth vertical expand/collapse reveal for validation alerts and dynamic panels.
+ */
+@Composable
+fun ZippAnimatedReveal(
+  visible: Boolean,
+  modifier: Modifier = Modifier,
+  content: @Composable () -> Unit,
+) {
+  val reduced = LocalReducedMotion.current
+  AnimatedVisibility(
+    visible = visible,
+    modifier = modifier,
+    enter =
+      if (reduced) fadeIn(tween(0))
+      else fadeIn(tween(170)) + expandVertically(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMedium)),
+    exit =
+      if (reduced) fadeOut(tween(0))
+      else fadeOut(tween(120)) + shrinkVertically(tween(150)),
+  ) {
+    content()
+  }
+}
+
+/**
+ * Subtle GPU shimmer highlight bar for active/in-transit spotlight elements.
+ */
+@Composable
+fun ZippShimmerBar(
+  color: Color = ZippOrange,
+  modifier: Modifier = Modifier,
+) {
+  val reduced = LocalReducedMotion.current
+  if (reduced) {
+    Box(modifier = modifier.fillMaxWidth().height(3.dp).background(color.copy(alpha = 0.7f)))
+    return
+  }
+  val transition = rememberInfiniteTransition(label = "shimmerBar")
+  val shift by transition.animateFloat(
+    initialValue = -0.4f,
+    targetValue = 1.4f,
+    animationSpec = infiniteRepeatable(tween(1900, easing = FastOutSlowInEasing), RepeatMode.Restart),
+    label = "shimmerShift",
+  )
+  Canvas(modifier = modifier.fillMaxWidth().height(3.dp)) {
+    val w = size.width
+    val startX = (shift - 0.35f) * w
+    val endX = (shift + 0.35f) * w
+    drawRect(
+      brush = Brush.horizontalGradient(
+        colors = listOf(
+          color.copy(alpha = 0.16f),
+          color.copy(alpha = 0.92f),
+          color.copy(alpha = 0.16f),
+        ),
+        startX = startX,
+        endX = endX,
+      )
+    )
   }
 }
 

@@ -12,6 +12,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -25,6 +28,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.Home
@@ -62,6 +66,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -73,6 +78,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.data.local.SessionPreferences
+import com.example.data.local.ZippDatabase
 import com.example.ui.AppDestination
 import com.example.ui.ZippViewModel
 import com.example.ui.screens.AccountScreen
@@ -89,7 +96,10 @@ import com.example.util.ZippNotificationHelper
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
   private val pendingTrackingFromNotification = MutableStateFlow<String?>(null)
@@ -158,6 +168,21 @@ private fun ZippRoot(
   var firebaseUser by remember { mutableStateOf(runCatching { Firebase.auth.currentUser }.getOrNull()) }
   var verifiedEmail by remember { mutableStateOf<String?>(null) }
 
+  // Restore saved local e-mail session across app restarts when not using Google Sign-In
+  LaunchedEffect(firebaseUser) {
+    if (firebaseUser == null && verifiedEmail == null) {
+      val restoredEmail =
+        withContext(Dispatchers.IO) {
+          val id = SessionPreferences(app).currentUserId.first() ?: return@withContext null
+          val user = ZippDatabase.getInstance(app).userDao().findById(id)
+          if (user != null && user.isActive) user.email else null
+        }
+      if (!restoredEmail.isNullOrBlank()) {
+        verifiedEmail = restoredEmail
+      }
+    }
+  }
+
   DisposableEffect(Unit) {
     val authInstance = runCatching { Firebase.auth }.getOrNull()
     val listener = FirebaseAuth.AuthStateListener { auth ->
@@ -179,7 +204,7 @@ private fun ZippRoot(
     targetState = sessionKey,
     transitionSpec = {
       if (reduced) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
-      else fadeIn(tween(280)) togetherWith fadeOut(tween(180))
+      else fadeIn(tween(220)) togetherWith fadeOut(tween(150))
     },
     label = "authGateTransition",
   ) { keyVal ->
@@ -189,7 +214,7 @@ private fun ZippRoot(
           verifiedEmail = null
           firebaseUser = signedInUser
         },
-        onEmailOtpVerified = { email ->
+        onEmailAuthenticated = { email ->
           verifiedEmail = email
         },
       )
@@ -238,6 +263,7 @@ private fun ZippApp(
   val reduced = LocalReducedMotion.current
   val currentDest by vm.currentDest.collectAsStateWithLifecycle()
   val currentUser by vm.currentUser.collectAsStateWithLifecycle()
+  val isCloudSynced by vm.isCloudSynced.collectAsStateWithLifecycle()
   val activeTracking by vm.activeTracking.collectAsStateWithLifecycle()
   val myShipments by vm.myShipments.collectAsStateWithLifecycle()
   val myNotifications by vm.myNotifications.collectAsStateWithLifecycle()
@@ -250,6 +276,12 @@ private fun ZippApp(
   val lastCreated by vm.lastCreatedShipment.collectAsStateWithLifecycle()
   val toast by vm.toastMessage.collectAsStateWithLifecycle()
   val busy by vm.busy.collectAsStateWithLifecycle()
+
+  // Persistent LazyListStates across bottom tab switches so scroll position never resets
+  val homeListState = rememberLazyListState()
+  val trackListState = rememberLazyListState()
+  val createListState = rememberLazyListState()
+  val accountListState = rememberLazyListState()
 
   pendingUpdate?.let { remoteUpdate ->
     AlertDialog(
@@ -277,7 +309,6 @@ private fun ZippApp(
     )
   }
 
-  // Ask cleanly once on first sign-in for Android 13+ notification permission so alerts work out of the box
   var askedNotifOnce by remember { mutableStateOf(false) }
   val notifPermissionLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { /* handled cleanly */ }
@@ -318,6 +349,11 @@ private fun ZippApp(
           NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
             NAV_ENTRIES.forEach { item ->
               val selected = currentDest == item.dest
+              val iconScale by animateFloatAsState(
+                targetValue = if (selected && !reduced) 1.12f else 1f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                label = "navIconScale",
+              )
               NavigationBarItem(
                 selected = selected,
                 onClick = { vm.navigate(item.dest) },
@@ -332,6 +368,10 @@ private fun ZippApp(
                 icon = {
                   val showBadge = item.dest == AppDestination.ACCOUNT && unreadCount > 0
                   BadgedBox(
+                    modifier = Modifier.graphicsLayer {
+                      scaleX = iconScale
+                      scaleY = iconScale
+                    },
                     badge = {
                       if (showBadge) {
                         Badge(containerColor = ZippOrange, contentColor = Color.White) {
@@ -362,12 +402,21 @@ private fun ZippApp(
           NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
             NAV_ENTRIES.forEach { item ->
               val selected = currentDest == item.dest
+              val iconScale by animateFloatAsState(
+                targetValue = if (selected && !reduced) 1.12f else 1f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                label = "railIconScale",
+              )
               NavigationRailItem(
                 selected = selected,
                 onClick = { vm.navigate(item.dest) },
                 icon = {
                   val showBadge = item.dest == AppDestination.ACCOUNT && unreadCount > 0
                   BadgedBox(
+                    modifier = Modifier.graphicsLayer {
+                      scaleX = iconScale
+                      scaleY = iconScale
+                    },
                     badge = {
                       if (showBadge) {
                         Badge(containerColor = ZippOrange, contentColor = Color.White) {
@@ -399,8 +448,8 @@ private fun ZippApp(
                 fadeIn(tween(0)) togetherWith fadeOut(tween(0))
               } else {
                 val dir = if (targetState.ordinal > initialState.ordinal) 1 else -1
-                (fadeIn(tween(200)) + slideInHorizontally(tween(200)) { dir * it / 18 }) togetherWith
-                  (fadeOut(tween(140)) + slideOutHorizontally(tween(140)) { -dir * it / 18 })
+                (fadeIn(tween(170)) + slideInHorizontally(tween(170)) { dir * it / 16 }) togetherWith
+                  (fadeOut(tween(115)) + slideOutHorizontally(tween(115)) { -dir * it / 16 })
               }
             },
             label = "mainTabTransition",
@@ -414,6 +463,7 @@ private fun ZippApp(
                   onGoTrack = { vm.navigate(AppDestination.TRACK) },
                   onGoCreate = { vm.navigate(AppDestination.CREATE) },
                   onGoAccount = { vm.navigate(AppDestination.ACCOUNT) },
+                  listState = homeListState,
                 )
 
               AppDestination.TRACK ->
@@ -428,6 +478,7 @@ private fun ZippApp(
                   onOpenPdf = { s -> vm.exportAndOpenLabelPdf(context, s) },
                   onSharePdf = { s -> vm.exportAndShareLabelPdf(context, s) },
                   onCopied = vm::showToast,
+                  listState = trackListState,
                 )
 
               AppDestination.CREATE ->
@@ -441,6 +492,7 @@ private fun ZippApp(
                   onOpenTracking = vm::openTracking,
                   onOpenPdf = { s -> vm.exportAndOpenLabelPdf(context, s) },
                   onSharePdf = { s -> vm.exportAndShareLabelPdf(context, s) },
+                  listState = createListState,
                 )
 
               AppDestination.ACCOUNT ->
@@ -450,16 +502,19 @@ private fun ZippApp(
                   notifications = myNotifications,
                   monoLogo = monoLogo,
                   onToggleMonoLogo = vm::setMonoLabelLogo,
+                  isCloudSynced = isCloudSynced,
                   activeGithubRepo = vm.activeGithubRepo(customGithubRepo),
                   updateState = updateState,
                   onSaveGithubRepo = vm::saveGithubRepo,
                   onCheckUpdates = { vm.checkForUpdates(manual = true) },
                   onDownloadUpdate = { update -> vm.openUpdateDownload(context, update) },
+                  onOpenDownloadSite = { vm.openDownloadWebsite(context) },
                   onSignOutComplete = onSignOut,
                   onMarkAllRead = vm::markAllNotificationsRead,
                   onMarkNotificationRead = vm::markNotificationRead,
                   onSendCheckNotification = { vm.sendCheckNotification(context) },
                   onOpenTracking = vm::openTracking,
+                  listState = accountListState,
                 )
             }
           }

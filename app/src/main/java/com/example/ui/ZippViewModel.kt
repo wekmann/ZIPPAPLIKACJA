@@ -16,11 +16,14 @@ import com.example.data.model.UserRole
 import com.example.data.repository.CreateShipmentInput
 import com.example.data.repository.ZippRepository
 import com.example.util.AppUpdateChecker
+import com.example.util.BarcodeBitmapCache
 import com.example.util.PdfLabelGenerator
 import com.example.util.RemoteAppUpdate
 import com.example.util.UpdateCheckState
 import com.example.util.ZippNotificationHelper
+import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.auth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -54,6 +57,9 @@ class ZippViewModel @JvmOverloads constructor(
 
   private val _currentUser = MutableStateFlow<UserEntity?>(null)
   val currentUser: StateFlow<UserEntity?> = _currentUser.asStateFlow()
+
+  private val _isCloudSynced = MutableStateFlow(false)
+  val isCloudSynced: StateFlow<Boolean> = _isCloudSynced.asStateFlow()
 
   private var cloudSyncJob: Job? = null
 
@@ -131,8 +137,22 @@ class ZippViewModel @JvmOverloads constructor(
   init {
     ZippNotificationHelper.ensureChannel(application)
     viewModelScope.launch {
-      repository.purgeLegacyDemoData()
+      withContext(Dispatchers.IO) {
+        repository.purgeLegacyDemoData()
+      }
       _currentUser.value = repository.getCurrentUser()
+    }
+    viewModelScope.launch {
+      myShipments.collect { list ->
+        if (list.isNotEmpty()) {
+          withContext(Dispatchers.Default) {
+            list.take(3).forEach { s ->
+              runCatching { BarcodeBitmapCache.getCode128(s.trackingNumber) }
+              runCatching { BarcodeBitmapCache.getQr(s.trackingNumber) }
+            }
+          }
+        }
+      }
     }
     viewModelScope.launch {
       checkForUpdates(manual = false)
@@ -140,6 +160,7 @@ class ZippViewModel @JvmOverloads constructor(
   }
 
   fun syncGoogleUser(firebaseUser: FirebaseUser) {
+    _isCloudSynced.value = true
     viewModelScope.launch {
       val cloudProfile = cloudRepo.ensureUserProfile(firebaseUser).getOrNull()
       val local =
@@ -169,14 +190,21 @@ class ZippViewModel @JvmOverloads constructor(
   }
 
   fun syncVerifiedEmailUser(email: String) {
+    _isCloudSynced.value = false
+    cloudSyncJob?.cancel()
+    cloudSyncJob = null
     viewModelScope.launch {
-      val local =
-        repository.upsertGoogleUser(
-          fullName = email.substringBefore('@').replaceFirstChar { it.uppercase() },
-          email = email,
-          cloudRole = UserRole.CUSTOMER,
-        )
-      _currentUser.value = local
+      val existing = repository.getCurrentUser()
+      _currentUser.value =
+        if (existing != null && existing.email.equals(email.trim(), ignoreCase = true)) {
+          existing
+        } else {
+          repository.upsertGoogleUser(
+            fullName = email.substringBefore('@').replaceFirstChar { it.uppercase() },
+            email = email,
+            cloudRole = UserRole.CUSTOMER,
+          )
+        }
     }
   }
 
@@ -208,6 +236,7 @@ class ZippViewModel @JvmOverloads constructor(
   fun onSignedOut() {
     cloudSyncJob?.cancel()
     cloudSyncJob = null
+    _isCloudSynced.value = false
     viewModelScope.launch {
       repository.logout()
       _currentUser.value = null
@@ -225,10 +254,13 @@ class ZippViewModel @JvmOverloads constructor(
           _lastCreatedShipment.value = saved
           _activeTracking.value = saved.trackingNumber
           _toastMessage.value = "Utworzono przesyłkę ${saved.trackingNumber}."
-          launch(Dispatchers.IO) {
-            cloudRepo.syncSharedShipment(saved).onFailure { err ->
-              _toastMessage.value =
-                "Zapisano lokalnie, ale nie udało się zsynchronizować w chmurze: ${err.localizedMessage ?: "błąd sieci"}"
+          val hasFirebaseSession = runCatching { Firebase.auth.currentUser != null }.getOrDefault(false)
+          if (hasFirebaseSession) {
+            launch(Dispatchers.IO) {
+              cloudRepo.syncSharedShipment(saved).onFailure { err ->
+                _toastMessage.value =
+                  "Zapisano lokalnie, ale nie udało się zsynchronizować w chmurze: ${err.localizedMessage ?: "błąd sieci"}"
+              }
             }
           }
         }
@@ -321,6 +353,14 @@ class ZippViewModel @JvmOverloads constructor(
     val opened = AppUpdateChecker.openDownload(context, update.apkUrl)
     if (!opened) {
       _toastMessage.value = "Nie udało się otworzyć pobierania aktualizacji."
+    }
+  }
+
+  fun openDownloadWebsite(context: Context) {
+    val slug = activeGithubRepo(customGithubRepo.value)
+    val url = AppUpdateChecker.buildDownloadPageUrl(slug)
+    if (url.isBlank() || !AppUpdateChecker.openDownload(context, url)) {
+      _toastMessage.value = "Najpierw ustaw repozytorium GitHub w sekcji Aktualizacje."
     }
   }
 

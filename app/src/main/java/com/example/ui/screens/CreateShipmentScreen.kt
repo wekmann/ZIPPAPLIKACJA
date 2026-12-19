@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -28,6 +29,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -77,6 +80,7 @@ import com.example.data.model.ShipmentType
 import com.example.data.repository.CreateShipmentInput
 import com.example.ui.components.DigitalCodeBadgeCard
 import com.example.ui.components.PaymentMethodBadge
+import com.example.ui.components.ZippAnimatedReveal
 import com.example.ui.components.ZippEntrance
 import com.example.ui.components.ZippLabelPreviewCard
 import com.example.ui.components.zippPressClickable
@@ -107,6 +111,7 @@ fun CreateShipmentScreen(
   onOpenTracking: (String) -> Unit,
   onOpenPdf: (ShipmentEntity) -> Unit,
   onSharePdf: (ShipmentEntity) -> Unit,
+  listState: LazyListState = rememberLazyListState(),
   modifier: Modifier = Modifier,
 ) {
   val reduced = LocalReducedMotion.current
@@ -277,6 +282,7 @@ fun CreateShipmentScreen(
     }
 
   LazyColumn(
+    state = listState,
     modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
     contentPadding = PaddingValues(16.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
@@ -332,7 +338,11 @@ fun CreateShipmentScreen(
 
     item(key = "wizard_card") {
       Surface(
-        modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .widthIn(max = 760.dp)
+            .animateContentSize(spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMedium)),
         shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
@@ -344,8 +354,8 @@ fun CreateShipmentScreen(
               fadeIn(tween(0)) togetherWith fadeOut(tween(0))
             } else {
               val dir = if (targetState > initialState) 1 else -1
-              (fadeIn(tween(210)) + slideInHorizontally(tween(210)) { dir * it / 10 }) togetherWith
-                (fadeOut(tween(150)) + slideOutHorizontally(tween(150)) { -dir * it / 10 })
+              (fadeIn(tween(175)) + slideInHorizontally(tween(175)) { dir * it / 12 }) togetherWith
+                (fadeOut(tween(120)) + slideOutHorizontally(tween(120)) { -dir * it / 12 })
             }
           },
           label = "createStep",
@@ -617,9 +627,9 @@ fun CreateShipmentScreen(
               }
             }
 
-            if (validationError != null) {
+            ZippAnimatedReveal(visible = validationError != null) {
               Text(
-                validationError!!,
+                validationError.orEmpty(),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
                 fontWeight = FontWeight.Medium,

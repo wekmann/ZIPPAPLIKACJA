@@ -1,7 +1,10 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -20,7 +23,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -75,6 +80,7 @@ import com.example.data.model.DeliveryMethod
 import com.example.data.model.ShipmentStatus
 import com.example.ui.components.ShipmentStatusBadge
 import com.example.ui.components.ZippEntrance
+import com.example.ui.components.ZippShimmerBar
 import com.example.ui.components.ZippWordmark
 import com.example.ui.components.zippPressClickable
 import com.example.ui.theme.LocalReducedMotion
@@ -91,6 +97,7 @@ fun HomeScreen(
   onGoTrack: () -> Unit,
   onGoCreate: () -> Unit,
   onGoAccount: () -> Unit,
+  listState: LazyListState = rememberLazyListState(),
   modifier: Modifier = Modifier,
 ) {
   val palette = LocalZippColors.current
@@ -122,6 +129,7 @@ fun HomeScreen(
   val recent = remember(shipments) { shipments.take(3) }
 
   LazyColumn(
+    state = listState,
     modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
@@ -353,7 +361,7 @@ fun HomeScreen(
         val st = remember(s.status) {
           runCatching { ShipmentStatus.valueOf(s.status) }.getOrDefault(ShipmentStatus.CREATED)
         }
-        ZippEntrance(delayMs = 120 + idx * 35) {
+        ZippEntrance(delayMs = idx * 20, modifier = Modifier.animateItem()) {
           Surface(
             modifier =
               Modifier
@@ -545,13 +553,16 @@ private fun ActiveSpotlightCard(
       Modifier
         .fillMaxWidth()
         .widthIn(max = 840.dp)
+        .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMedium))
         .clip(RoundedCornerShape(20.dp))
         .zippPressClickable(onClick = onOpen),
     shape = RoundedCornerShape(20.dp),
     color = MaterialTheme.colorScheme.surface,
     border = BorderStroke(1.5.dp, ZippOrange.copy(alpha = 0.55f)),
   ) {
-    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column {
+      ZippShimmerBar(color = ZippOrange)
+      Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -624,6 +635,7 @@ private fun ActiveSpotlightCard(
           }
         }
       }
+    }
     }
   }
 }
@@ -749,7 +761,7 @@ private fun MetricPill(
   val reduced = LocalReducedMotion.current
   val animatedCount by animateIntAsState(
     targetValue = count,
-    animationSpec = tween(if (reduced) 0 else 420),
+    animationSpec = tween(if (reduced) 0 else 280),
     label = "metricCount",
   )
   Surface(

@@ -100,21 +100,24 @@ fun ZippLabelPreviewCard(
           modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          Column(modifier = Modifier.weight(0.26f)) {
+          Column(modifier = Modifier.weight(0.26f).padding(end = 4.dp)) {
             Text(
               "REJON",
               fontFamily = BarlowCondensed,
               fontWeight = FontWeight.Bold,
               fontSize = 9.sp,
               color = Color.DarkGray,
+              maxLines = 1,
             )
             Text(
               shipment.regionCode,
               fontFamily = BarlowCondensed,
               fontWeight = FontWeight.Bold,
-              fontSize = 22.sp,
+              fontSize = 21.sp,
               color = Color.Black,
-              lineHeight = 24.sp,
+              lineHeight = 23.sp,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
             )
           }
           Column(
@@ -141,11 +144,13 @@ fun ZippLabelPreviewCard(
                 fontWeight = FontWeight.Bold,
                 fontSize = 10.sp,
                 color = if (method.isExpress) Color.White else Color.Black,
+                maxLines = 1,
+                softWrap = false,
               )
             }
           }
           Column(
-            modifier = Modifier.weight(0.30f),
+            modifier = Modifier.weight(0.30f).padding(start = 4.dp),
             horizontalAlignment = Alignment.End,
           ) {
             Text(
@@ -154,14 +159,17 @@ fun ZippLabelPreviewCard(
               fontWeight = FontWeight.Bold,
               fontSize = 9.sp,
               color = Color.DarkGray,
+              maxLines = 1,
             )
             Text(
               shipment.destinationCode,
               fontFamily = BarlowCondensed,
               fontWeight = FontWeight.Bold,
-              fontSize = 20.sp,
+              fontSize = 19.sp,
               color = Color.Black,
               lineHeight = 22.sp,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
             )
           }
         }
@@ -238,14 +246,20 @@ fun ZippLabelPreviewCard(
               fontFamily = BarlowCondensed,
               fontWeight = FontWeight.Normal,
               fontSize = 16.sp,
+              lineHeight = 19.sp,
               color = Color.Black,
+              maxLines = 2,
+              overflow = TextOverflow.Ellipsis,
             )
             Text(
               "${shipment.recipientZip} ${shipment.recipientCity}",
               fontFamily = BarlowCondensed,
               fontWeight = FontWeight.Bold,
-              fontSize = 21.sp,
+              fontSize = 20.sp,
+              lineHeight = 23.sp,
               color = Color.Black,
+              maxLines = 2,
+              overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(2.dp))
             val phone = if (shipment.maskRecipientPhone) ZippFormatters.maskPhone(shipment.recipientPhone) else shipment.recipientPhone
@@ -254,6 +268,8 @@ fun ZippLabelPreviewCard(
               fontFamily = BarlowCondensed,
               fontSize = 12.sp,
               color = Color.DarkGray,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
             )
           }
         }
@@ -316,36 +332,46 @@ fun ZippLabelPreviewCard(
         HorizontalDivider(thickness = 1.dp, color = Color.Black)
 
         // Row 5: Uwagi | Nr ref | Data
-        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)) {
-          Column(modifier = Modifier.weight(0.54f)) {
-            Text("UWAGI", fontFamily = BarlowCondensed, fontWeight = FontWeight.Bold, fontSize = 8.5.sp, color = Color.DarkGray)
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          Column(modifier = Modifier.weight(0.50f)) {
+            Text("UWAGI", fontFamily = BarlowCondensed, fontWeight = FontWeight.Bold, fontSize = 8.5.sp, color = Color.DarkGray, maxLines = 1)
             Text(
               shipment.notes.ifBlank { "brak" },
               fontFamily = BarlowCondensed,
               fontSize = 11.sp,
+              lineHeight = 13.sp,
               color = Color.Black,
-              maxLines = 1,
+              maxLines = 2,
               overflow = TextOverflow.Ellipsis,
             )
           }
-          Column(modifier = Modifier.weight(0.24f)) {
-            Text("NR REF", fontFamily = BarlowCondensed, fontWeight = FontWeight.Bold, fontSize = 8.5.sp, color = Color.DarkGray)
+          Column(modifier = Modifier.weight(0.28f)) {
+            Text("NR REF", fontFamily = BarlowCondensed, fontWeight = FontWeight.Bold, fontSize = 8.5.sp, color = Color.DarkGray, maxLines = 1)
+            val refOrCode =
+              if (shipment.digitalCode.isNotBlank()) "KOD ${ZippFormatters.groupDigitalCode(shipment.digitalCode)}"
+              else shipment.referenceNumber.ifBlank { "—" }
             Text(
-              shipment.referenceNumber.ifBlank { "—" },
+              refOrCode,
               fontFamily = BarlowCondensed,
               fontSize = 11.sp,
+              lineHeight = 13.sp,
               color = Color.Black,
-              maxLines = 1,
+              maxLines = 2,
               overflow = TextOverflow.Ellipsis,
             )
           }
           Column(modifier = Modifier.weight(0.22f), horizontalAlignment = Alignment.End) {
-            Text("DATA", fontFamily = BarlowCondensed, fontWeight = FontWeight.Bold, fontSize = 8.5.sp, color = Color.DarkGray)
+            Text("DATA", fontFamily = BarlowCondensed, fontWeight = FontWeight.Bold, fontSize = 8.5.sp, color = Color.DarkGray, maxLines = 1)
             Text(
               ZippFormatters.formatDate(shipment.createdAt),
               fontFamily = BarlowCondensed,
               fontSize = 11.sp,
               color = Color.Black,
+              maxLines = 1,
+              softWrap = false,
             )
           }
         }
