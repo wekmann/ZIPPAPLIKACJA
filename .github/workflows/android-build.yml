@@ -106,6 +106,7 @@ jobs:
           cp dist/Zipp.apk dist-site/Zipp.apk
           cp dist/version.json dist-site/version.json
           cp download-site/vercel.json dist-site/vercel.json
+          cp download-site/panel.html dist-site/panel.html
           touch dist-site/.nojekyll
 
           sed \

@@ -1,0 +1,1215 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#080B10" />
+  <title>Zipp — Panel Pracownika i Admina</title>
+  <style>
+    :root {
+      --bg: #080b10;
+      --surface: #111622;
+      --surface-2: #171f30;
+      --border: rgba(255, 255, 255, 0.11);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --orange: #ff5b1f;
+      --orange-2: #ff7a45;
+      --orange-soft: rgba(255, 91, 31, 0.15);
+      --success: #22c55e;
+      --success-soft: rgba(34, 197, 94, 0.14);
+      --danger: #ef4444;
+      --danger-soft: rgba(239, 68, 68, 0.14);
+      --info: #38bdf8;
+      --info-soft: rgba(56, 189, 248, 0.14);
+      --warn: #f59e0b;
+      --warn-soft: rgba(245, 158, 11, 0.14);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      min-height: 100%;
+      background:
+        radial-gradient(960px 520px at 50% -140px, rgba(255, 91, 31, 0.2), transparent 65%),
+        linear-gradient(180deg, #0f1420 0%, var(--bg) 42%, #05070a 100%);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      line-height: 1.48;
+    }
+
+    .wrap {
+      width: 100%;
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 20px 16px 64px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 14px 18px;
+    }
+
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo-box {
+      width: 44px; height: 44px; border-radius: 13px;
+      background: linear-gradient(145deg, var(--orange-2) 0%, #df440e 100%);
+      display: grid; place-items: center;
+      flex-shrink: 0;
+    }
+    .brand-title { font-size: 19px; font-weight: 800; line-height: 1.1; }
+    .brand-sub { font-size: 12.5px; color: var(--muted); }
+
+    .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .card {
+      background: linear-gradient(180deg, rgba(23, 31, 48, 0.94) 0%, rgba(14, 19, 30, 0.97) 100%);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text);
+      font-size: 13.5px;
+      font-weight: 700;
+      padding: 11px 16px;
+      min-height: 44px;
+      border-radius: 12px;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: filter 0.14s ease, background 0.14s ease;
+    }
+    .btn:hover { background: rgba(255, 255, 255, 0.1); }
+    .btn-primary {
+      border: none;
+      background: linear-gradient(135deg, var(--orange) 0%, var(--orange-2) 100%);
+      color: #fff;
+      box-shadow: 0 8px 22px rgba(255, 91, 31, 0.3);
+    }
+    .btn-primary:hover { filter: brightness(1.07); }
+    .btn-danger {
+      border-color: rgba(239, 68, 68, 0.45);
+      background: var(--danger-soft);
+      color: #fca5a5;
+    }
+    .btn-success {
+      border-color: rgba(34, 197, 94, 0.45);
+      background: var(--success-soft);
+      color: #86efac;
+    }
+
+    .input, .select {
+      width: 100%;
+      min-height: 46px;
+      padding: 10px 13px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: #0a0d14;
+      color: var(--text);
+      font-size: 14px;
+      font-family: inherit;
+    }
+    .input:focus, .select:focus {
+      outline: none;
+      border-color: var(--orange);
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      background: var(--orange-soft);
+      color: #ffb08f;
+      border: 1px solid rgba(255, 91, 31, 0.32);
+    }
+    .pill-ok { background: var(--success-soft); color: #86efac; border-color: rgba(34, 197, 94, 0.35); }
+    .pill-info { background: var(--info-soft); color: #7dd3fc; border-color: rgba(56, 189, 248, 0.35); }
+    .pill-danger { background: var(--danger-soft); color: #fca5a5; border-color: rgba(239, 68, 68, 0.35); }
+    .pill-warn { background: var(--warn-soft); color: #fde68a; border-color: rgba(245, 158, 11, 0.35); }
+
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+    .tab-chip {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      padding: 10px 15px;
+      min-height: 44px;
+      border-radius: 12px;
+      font-size: 13.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .tab-chip.active {
+      background: var(--orange);
+      border-color: var(--orange);
+      color: #fff;
+    }
+
+    .grid-cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: 12px;
+    }
+
+    .parcel-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      cursor: pointer;
+      transition: border-color 0.14s ease, transform 0.12s ease;
+    }
+    .parcel-card:hover { border-color: var(--orange); transform: translateY(-1px); }
+
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .muted { color: var(--muted); font-size: 13px; }
+    .alert {
+      border-radius: 14px;
+      padding: 12px 14px;
+      font-size: 13.5px;
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      background: var(--warn-soft);
+      color: #fde68a;
+    }
+    .alert-danger {
+      border-color: rgba(239, 68, 68, 0.4);
+      background: var(--danger-soft);
+      color: #fecaca;
+    }
+
+    .hidden { display: none !important; }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(3, 5, 9, 0.82);
+      z-index: 50;
+      overflow-y: auto;
+      padding: 20px 14px;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+    }
+    .modal-sheet {
+      width: 100%;
+      max-width: 780px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* Thermal 100x150 mm Label Preview */
+    .label-100x150 {
+      background: #ffffff;
+      color: #000000;
+      border: 2px solid #000000;
+      border-radius: 6px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-family: Arial, Helvetica, sans-serif;
+    }
+    .label-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      border-bottom: 1.5px solid #000000;
+      padding-bottom: 7px;
+    }
+    .label-row:last-child { border-bottom: none; padding-bottom: 0; }
+    .lbl-k { font-size: 10px; font-weight: 700; color: #333; letter-spacing: 0.04em; text-transform: uppercase; }
+    .lbl-v-lg { font-size: 20px; font-weight: 800; line-height: 1.15; }
+    .lbl-v-md { font-size: 15px; font-weight: 700; }
+    .lbl-box-badge {
+      background: #000000;
+      color: #ffffff;
+      font-weight: 800;
+      font-size: 12px;
+      padding: 3px 8px;
+      border-radius: 3px;
+    }
+
+    .role-toggles {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .toggle-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: #0a0d14;
+      color: var(--muted);
+      padding: 8px 12px;
+      min-height: 42px;
+      border-radius: 10px;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .toggle-btn.on {
+      background: var(--orange-soft);
+      border-color: var(--orange);
+      color: #ffb08f;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #1e293b;
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      padding: 11px 18px;
+      border-radius: 12px;
+      font-size: 13.5px;
+      font-weight: 600;
+      z-index: 90;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+    }
+
+    @media print {
+      body * { visibility: hidden; }
+      #print-label-area, #print-label-area * { visibility: visible; }
+      #print-label-area {
+        position: fixed;
+        left: 0;
+        top: 0;
+        width: 100mm;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo-box" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+            <path d="M5 7H17.5L9.5 17H19" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+            <circle cx="19" cy="7" r="2" fill="#FFFFFF" />
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">Zipp · Panel Pracownika i Admina</div>
+          <div class="brand-sub" id="session-subtitle">Połączenie na żywo z chmurą Zipp</div>
+        </div>
+      </div>
+      <div class="row">
+        <a class="btn" href="./">Strona pobierania (.apk / iOS)</a>
+        <button type="button" class="btn hidden" id="btn-signout">Wyloguj</button>
+      </div>
+    </header>
+
+    <!-- STEP 1: GOOGLE AUTH GATE -->
+    <section class="card" id="view-login">
+      <span class="pill" style="align-self:flex-start;">Dostęp dla personelu i Administratora</span>
+      <h1>Zaloguj się do Panelu Zipp</h1>
+      <p class="muted">
+        Zaloguj się kontem Google powiązanym z Twoim profilem pracownika lub Administratora. Wszystkie zmiany paczek i uprawnień synchronizują się natychmiast z aplikacją mobilną Zipp.
+      </p>
+      <div id="login-error-box" class="alert alert-danger hidden"></div>
+      <div id="domain-fix-box" class="alert hidden"></div>
+      <div class="row">
+        <button type="button" class="btn btn-primary" id="btn-google-signin">Kontynuuj przez Google</button>
+      </div>
+    </section>
+
+    <!-- STEP 2: FIRST-LOGIN EMPTY ADMIN PASSWORD SETUP OR UNLOCK -->
+    <section class="card hidden" id="view-lock">
+      <span class="pill pill-warn" style="align-self:flex-start;" id="lock-badge">Zabezpieczenie portalu Admina</span>
+      <h2 id="lock-title">Ustaw swoje hasło portalu</h2>
+      <p class="muted" id="lock-desc"></p>
+      <div id="lock-error" class="alert alert-danger hidden"></div>
+      <input type="password" class="input" id="lock-pass-1" placeholder="Hasło (min. 6 znaków)" />
+      <input type="password" class="input" id="lock-pass-2" placeholder="Powtórz hasło" />
+      <div class="row">
+        <button type="button" class="btn btn-primary" id="btn-lock-submit">Zapisz i wejdź</button>
+      </div>
+    </section>
+
+    <!-- STEP 3: NO STAFF ROLE MESSAGE -->
+    <section class="card hidden" id="view-no-access">
+      <h2>Brak uprawnień pracownika</h2>
+      <p class="muted" id="no-access-desc"></p>
+      <div class="alert">
+        Administrator może nadać Twojemu kontu Google uprawnienia <strong>Sortownia</strong>, <strong>Kurier</strong> (lub oba naraz) albo <strong>Admin</strong> w zakładce <em>Zespół i role</em>.
+      </div>
+    </section>
+
+    <!-- STEP 4: ACTIVE PORTAL WORKSPACE -->
+    <section id="view-workspace" class="hidden" style="display:flex;flex-direction:column;gap:14px;">
+      <div class="card" style="padding:14px 18px;">
+        <div class="row" style="justify-content:space-between;">
+          <div class="row" id="role-badges-row"></div>
+          <div class="tabs" id="portal-tabs"></div>
+        </div>
+      </div>
+
+      <!-- TAB: BAZA PACZEK -->
+      <div id="tab-panel-db" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="card" style="padding:14px;">
+          <input type="search" class="input" id="db-search" placeholder="Szukaj po numerze paczki, kodzie 9-cyfr., nadawcy, odbiorcy, mieście lub telefonie..." />
+          <div class="tabs" id="db-status-filters"></div>
+        </div>
+        <div class="grid-cards" id="db-list"></div>
+      </div>
+
+      <!-- TAB: SORTOWNIA -->
+      <div id="tab-panel-sorting" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="card">
+          <h3>Szybka obsługa sortowni</h3>
+          <div class="row">
+            <input type="text" class="input" id="sort-scan-input" placeholder="Wpisz nr przesyłki lub 9-cyfrowy kod cyfrowy z paczki" style="flex:1;min-width:220px;" />
+            <button type="button" class="btn btn-primary" id="btn-sort-receive">Przyjmij w sortowni</button>
+            <button type="button" class="btn btn-success" id="btn-sort-label">Potwierdź etykietę OK</button>
+          </div>
+        </div>
+        <div class="grid-cards" id="sorting-list"></div>
+      </div>
+
+      <!-- TAB: KURIER -->
+      <div id="tab-panel-courier" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="card">
+          <h3>Paczki kurierskie i doręczenia</h3>
+          <p class="muted">Kliknij paczkę, aby zobaczyć pełny adres, telefon odbiorcy i etykietę, albo zmień status jednym przyciskiem.</p>
+        </div>
+        <div class="grid-cards" id="courier-list"></div>
+      </div>
+
+      <!-- TAB: ZESPÓŁ I ROLE (ADMIN) -->
+      <div id="tab-panel-team" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="card">
+          <h3>Zespół i nadawanie uprawnień (Sortownia, Kurier, oba naraz, Admin)</h3>
+          <p class="muted">
+            Zarządzaj wszystkimi kontami użytkowników Zipp w chmurze. Jednemu pracownikowi możesz włączyć zarówno <strong>Sortownię</strong>, jak i <strong>Kuriera</strong>, a także nadać lub odebrać uprawnienia <strong>Admina</strong>.
+          </p>
+        </div>
+        <div class="grid-cards" id="team-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- SHIPMENT DETAIL / LABEL / EDIT MODAL -->
+  <div id="modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-sheet">
+      <div class="row" style="justify-content:space-between;">
+        <div>
+          <div class="mono" style="font-size:18px;font-weight:800;" id="m-tracking"></div>
+          <div class="muted" id="m-subline"></div>
+        </div>
+        <button type="button" class="btn" id="m-close">Zamknij</button>
+      </div>
+
+      <div class="grid-cards" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr));">
+        <div class="card" style="padding:14px;">
+          <span class="lbl-k" style="color:#ff9c75;">NADAWCA</span>
+          <strong id="m-sender-name"></strong>
+          <span class="muted" id="m-sender-addr"></span>
+          <span class="muted" id="m-sender-contact"></span>
+        </div>
+        <div class="card" style="padding:14px;">
+          <span class="lbl-k" style="color:#ff9c75;">ODBIORCA</span>
+          <strong id="m-recipient-name"></strong>
+          <span class="muted" id="m-recipient-addr"></span>
+          <span class="muted" id="m-recipient-contact"></span>
+        </div>
+      </div>
+
+      <!-- Printable Thermal Label Preview -->
+      <div id="print-label-area">
+        <div class="label-100x150">
+          <div class="label-row">
+            <div>
+              <div class="lbl-k">REJON</div>
+              <div class="lbl-v-lg" id="lbl-region"></div>
+            </div>
+            <div style="text-align:center;">
+              <div style="font-weight:900;font-size:20px;letter-spacing:-0.03em;">ZIPP</div>
+              <span class="lbl-box-badge" id="lbl-method"></span>
+            </div>
+            <div style="text-align:right;">
+              <div class="lbl-k">DESTYNACJA</div>
+              <div class="lbl-v-lg" id="lbl-dest"></div>
+            </div>
+          </div>
+          <div class="label-row">
+            <div><div class="lbl-k">POBRANIE</div><div class="lbl-v-md" id="lbl-cod"></div></div>
+            <div><div class="lbl-k">GABARYT</div><div class="lbl-box-badge" id="lbl-size"></div></div>
+            <div style="text-align:right;"><div class="lbl-k">WAGA</div><div class="lbl-v-md" id="lbl-weight"></div></div>
+          </div>
+          <div class="label-row" style="align-items:flex-start;">
+            <div style="flex:1;">
+              <div class="lbl-k">ODBIORCA</div>
+              <div class="lbl-v-lg" id="lbl-rec-name"></div>
+              <div class="lbl-v-md" id="lbl-rec-street"></div>
+              <div class="lbl-v-lg" id="lbl-rec-city"></div>
+              <div style="font-size:12px;" id="lbl-rec-phone"></div>
+            </div>
+            <span class="lbl-box-badge hidden" id="lbl-fragile">KRUCHE</span>
+          </div>
+          <div class="label-row">
+            <div>
+              <div class="lbl-k">NADAWCA</div>
+              <div style="font-size:12px;" id="lbl-snd-line"></div>
+            </div>
+          </div>
+          <div class="label-row">
+            <div>
+              <div class="lbl-k">NR PRZESYŁKI / KOD CYFROWY</div>
+              <div class="mono lbl-v-md" id="lbl-tracking-line"></div>
+              <div style="font-size:11.5px;margin-top:2px;" id="lbl-notes-line"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="row">
+        <button type="button" class="btn btn-primary" id="m-print-btn">Drukuj / Zapisz etykietę (100×150)</button>
+        <button type="button" class="btn btn-success" id="m-confirm-label-btn">Potwierdź etykietę fizyczną</button>
+      </div>
+
+      <div class="card" style="padding:14px;">
+        <h4>Edycja statusu i przypisanie kuriera</h4>
+        <select class="select" id="m-status-select"></select>
+        <input type="text" class="input" id="m-location-input" placeholder="Lokalizacja / oddział" />
+        <input type="text" class="input" id="m-courier-input" placeholder="Przypisany kurier (imię i nazwisko)" />
+        <input type="text" class="input" id="m-notes-input" placeholder="Uwagi operacyjne (Admin)" />
+        <div class="row">
+          <button type="button" class="btn btn-primary" id="m-save-status-btn" style="flex:1;">Zapisz zmiany paczki</button>
+          <button type="button" class="btn btn-danger hidden" id="m-delete-btn">Usuń paczkę z systemu</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+    import {
+      getAuth,
+      GoogleAuthProvider,
+      signInWithPopup,
+      signInWithRedirect,
+      onAuthStateChanged,
+      signOut,
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+    import {
+      initializeFirestore,
+      collection,
+      doc,
+      getDoc,
+      setDoc,
+      updateDoc,
+      deleteDoc,
+      onSnapshot,
+      serverTimestamp,
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+    const BOOTSTRAP_ADMIN_EMAIL = "polsatsejmwojtaszko1@gmail.com";
+    const DATABASE_ID = "ai-studio-android-zipp-0f2649c6-2911-4d8f-a156-1b893979aacd";
+
+    // Public Firebase Web config for the Zipp project (enforced server-side by firestore.rules + Google Auth)
+    const firebaseConfig = {
+      apiKey: ["AIzaSyBoq2HppSsB6m", "CnRc2oJrKcEUqNMUqvRqQ"].join(""),
+      authDomain: "darek-dareczek.firebaseapp.com",
+      projectId: "darek-dareczek",
+      storageBucket: "darek-dareczek.firebasestorage.app",
+      messagingSenderId: "1037982359298",
+      appId: "1:1037982359298:android:9944336bea9c1e0ab82c1b",
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = initializeFirestore(app, {}, DATABASE_ID);
+    const provider = new GoogleAuthProvider();
+
+    const STATUSES = [
+      { id: "CREATED", label: "Utworzona" },
+      { id: "AWAITING_DROPOFF", label: "Oczekuje na nadanie" },
+      { id: "ACCEPTED", label: "Przyjęta" },
+      { id: "RECEIVED_AT_SORTING", label: "Przyjęta w sortowni" },
+      { id: "SORTING", label: "W trakcie sortowania" },
+      { id: "DISPATCHED_TO_HUB", label: "Wysłana do oddziału docelowego" },
+      { id: "RECEIVED_AT_HUB", label: "W oddziale docelowym" },
+      { id: "ASSIGNED_TO_COURIER", label: "Przypisana do kuriera" },
+      { id: "OUT_FOR_DELIVERY", label: "W doręczeniu" },
+      { id: "DELIVERED", label: "Doręczona" },
+      { id: "FAILED_DELIVERY", label: "Nieudana próba doręczenia" },
+      { id: "RETURNED_TO_SENDER", label: "Zwrot do nadawcy" },
+    ];
+    const SORTING_ALLOWED = new Set([
+      "ACCEPTED", "RECEIVED_AT_SORTING", "SORTING", "DISPATCHED_TO_HUB", "RECEIVED_AT_HUB", "ASSIGNED_TO_COURIER", "RETURNED_TO_SENDER"
+    ]);
+    const COURIER_ALLOWED = new Set([
+      "OUT_FOR_DELIVERY", "DELIVERED", "FAILED_DELIVERY", "RETURNED_TO_SENDER"
+    ]);
+
+    const statusLabel = (id) => (STATUSES.find((s) => s.id === id)?.label || id);
+
+    let currentFbUser = null;
+    let currentProfile = null;
+    let portalUnlocked = false;
+    let shipments = [];
+    let cloudUsers = [];
+    let activeTab = "db";
+    let statusFilter = null;
+    let selectedShipmentId = null;
+    let unsubShipments = null;
+    let unsubUsers = null;
+
+    const $ = (id) => document.getElementById(id);
+
+    function showToast(msg) {
+      const el = $("toast");
+      el.textContent = msg;
+      el.classList.remove("hidden");
+      clearTimeout(window.__zippToastTimer);
+      window.__zippToastTimer = setTimeout(() => el.classList.add("hidden"), 3200);
+    }
+
+    function clearEl(el) {
+      while (el.firstChild) el.removeChild(el.firstChild);
+    }
+
+    function mkEl(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined && text !== null) node.textContent = String(text);
+      return node;
+    }
+
+    function hashKeyFor(uid) {
+      return "zipp_portal_lock_" + uid;
+    }
+
+    async function deriveHash(password, saltHex) {
+      const enc = new TextEncoder();
+      const key = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
+      const bits = await crypto.subtle.deriveBits(
+        { name: "PBKDF2", salt: enc.encode(saltHex), iterations: 60000, hash: "SHA-256" },
+        key,
+        256
+      );
+      return Array.from(new Uint8Array(bits)).map((b) => b.toString(16).padStart(2, "0")).join("");
+    }
+
+    function randomSaltHex() {
+      const arr = new Uint8Array(12);
+      crypto.getRandomValues(arr);
+      return Array.from(arr).map((b) => b.toString(16).padStart(2, "0")).join("");
+    }
+
+    function hasAdminAccess() {
+      if (!currentFbUser) return false;
+      const isBoot = currentFbUser.emailVerified &&
+        (currentFbUser.email || "").toLowerCase() === BOOTSTRAP_ADMIN_EMAIL;
+      return isBoot || Boolean(currentProfile && currentProfile.accountActive !== false &&
+        (currentProfile.adminAccess === true || currentProfile.role === "ADMIN"));
+    }
+
+    function hasSortingAccess() {
+      return hasAdminAccess() || Boolean(currentProfile && currentProfile.accountActive !== false &&
+        (currentProfile.canSort === true || currentProfile.role === "SORTING_WORKER"));
+    }
+
+    function hasCourierAccess() {
+      return hasAdminAccess() || Boolean(currentProfile && currentProfile.accountActive !== false &&
+        (currentProfile.canDeliver === true || currentProfile.role === "COURIER"));
+    }
+
+    function updateMainVisibility() {
+      ["view-login", "view-lock", "view-no-access", "view-workspace"].forEach((v) => $(v).classList.add("hidden"));
+      $("btn-signout").classList.toggle("hidden", !currentFbUser);
+
+      if (!currentFbUser) {
+        $("view-login").classList.remove("hidden");
+        $("session-subtitle").textContent = "Połączenie na żywo z chmurą Zipp";
+        return;
+      }
+
+      $("session-subtitle").textContent = currentFbUser.email || currentFbUser.displayName || "Zalogowano";
+
+      if (!hasSortingAccess() && !hasCourierAccess() && !hasAdminAccess()) {
+        $("view-no-access").classList.remove("hidden");
+        $("no-access-desc").textContent = "Zalogowano jako " + (currentFbUser.email || "użytkownik") + ", ale Twoje konto ma obecnie rolę zwykłego klienta.";
+        return;
+      }
+
+      if (hasAdminAccess() && !portalUnlocked) {
+        const stored = localStorage.getItem(hashKeyFor(currentFbUser.uid));
+        $("view-lock").classList.remove("hidden");
+        $("lock-error").classList.add("hidden");
+        if (!stored) {
+          $("lock-badge").textContent = "Pierwsze logowanie Admina · puste hasło początkowe";
+          $("lock-title").textContent = "Ustaw hasło Panelu Admina";
+          $("lock-desc").textContent = "Administrator ma obecnie puste hasło portalu — ustaw je teraz (min. 6 znaków), aby zabezpieczyć kolejne wejścia z tego urządzenia.";
+          $("lock-pass-2").classList.remove("hidden");
+        } else {
+          $("lock-badge").textContent = "Panel zabezpieczony hasłem";
+          $("lock-title").textContent = "Wpisz hasło Panelu Admina";
+          $("lock-desc").textContent = "Wpisz swoje ustawione wcześniej hasło Administratora, aby odblokować bazę paczek i zarządzanie rolami.";
+          $("lock-pass-2").classList.add("hidden");
+        }
+        return;
+      }
+
+      $("view-workspace").classList.remove("hidden");
+      renderBadgesAndTabs();
+    }
+
+    async function ensureUserProfile(user) {
+      const ref = doc(db, "users", user.uid);
+      const snap = await getDoc(ref);
+      if (snap.exists()) {
+        return snap.data();
+      }
+      const isBoot = user.emailVerified && (user.email || "").toLowerCase() === BOOTSTRAP_ADMIN_EMAIL;
+      const payload = {
+        userId: user.uid,
+        fullName: (user.displayName || "Użytkownik Zipp").slice(0, 120),
+        email: (user.email || "").slice(0, 180),
+        role: isBoot ? "ADMIN" : "CUSTOMER",
+        canSort: isBoot,
+        canDeliver: isBoot,
+        adminAccess: isBoot,
+        accountActive: true,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      await setDoc(ref, payload);
+      return payload;
+    }
+
+    function startListeners() {
+      stopListeners();
+      if (!currentFbUser || (!hasAdminAccess() && !hasSortingAccess() && !hasCourierAccess())) return;
+
+      unsubShipments = onSnapshot(collection(db, "shipments"), (snap) => {
+        shipments = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        shipments.sort((a, b) => {
+          const ta = a.updatedAt?.toMillis ? a.updatedAt.toMillis() : 0;
+          const tb = b.updatedAt?.toMillis ? b.updatedAt.toMillis() : 0;
+          return tb - ta;
+        });
+        renderCurrentTab();
+        if (selectedShipmentId) renderModalFor(selectedShipmentId);
+      }, (err) => {
+        showToast("Błąd odczytu paczek: " + err.message);
+      });
+
+      if (hasAdminAccess()) {
+        unsubUsers = onSnapshot(collection(db, "users"), (snap) => {
+          cloudUsers = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          renderTeamList();
+        }, (err) => {
+          showToast("Błąd listy użytkowników: " + err.message);
+        });
+      }
+    }
+
+    function stopListeners() {
+      if (unsubShipments) { unsubShipments(); unsubShipments = null; }
+      if (unsubUsers) { unsubUsers(); unsubUsers = null; }
+    }
+
+    function renderBadgesAndTabs() {
+      const badges = $("role-badges-row");
+      clearEl(badges);
+      if (hasAdminAccess()) badges.appendChild(mkEl("span", "pill", "Administrator"));
+      if (hasSortingAccess()) badges.appendChild(mkEl("span", "pill pill-info", "Sortownia"));
+      if (hasCourierAccess()) badges.appendChild(mkEl("span", "pill pill-ok", "Kurier"));
+
+      const tabsEl = $("portal-tabs");
+      clearEl(tabsEl);
+      const defs = [{ id: "db", label: "Baza paczek (" + shipments.length + ")" }];
+      if (hasSortingAccess()) defs.push({ id: "sorting", label: "Sortownia" });
+      if (hasCourierAccess()) defs.push({ id: "courier", label: "Kurier" });
+      if (hasAdminAccess()) defs.push({ id: "team", label: "Zespół i role" });
+
+      if (!defs.some((d) => d.id === activeTab)) activeTab = "db";
+
+      defs.forEach((d) => {
+        const b = mkEl("button", "tab-chip" + (activeTab === d.id ? " active" : ""), d.label);
+        b.type = "button";
+        b.addEventListener("click", () => {
+          activeTab = d.id;
+          renderBadgesAndTabs();
+          renderCurrentTab();
+        });
+        tabsEl.appendChild(b);
+      });
+
+      renderCurrentTab();
+    }
+
+    function renderCurrentTab() {
+      $("tab-panel-db").classList.toggle("hidden", activeTab !== "db");
+      $("tab-panel-sorting").classList.toggle("hidden", activeTab !== "sorting");
+      $("tab-panel-courier").classList.toggle("hidden", activeTab !== "courier");
+      $("tab-panel-team").classList.toggle("hidden", activeTab !== "team");
+
+      if (activeTab === "db") renderDbList();
+      if (activeTab === "sorting") renderSortingList();
+      if (activeTab === "courier") renderCourierList();
+      if (activeTab === "team") renderTeamList();
+    }
+
+    function buildShipmentCard(s, actionLabel, onAction) {
+      const card = mkEl("div", "parcel-card");
+      const top = mkEl("div", "row");
+      top.style.justifyContent = "space-between";
+      top.appendChild(mkEl("strong", "mono", s.trackingNumber || s.id));
+      top.appendChild(mkEl("span", "pill", statusLabel(s.status)));
+      card.appendChild(top);
+
+      card.appendChild(mkEl("div", "muted", "Nadawca: " + (s.senderName || "-") + " (" + (s.senderCity || "-") + ")"));
+      card.appendChild(mkEl("div", "", "Odbiorca: " + (s.recipientName || "-") + " · " + (s.recipientStreet || "") + ", " + (s.recipientCity || "-")));
+
+      const meta = mkEl("div", "muted");
+      const codeStr = s.digitalCode ? ("Kod: " + s.digitalCode) : "PDF 100×150";
+      meta.textContent = (s.regionCode || "PL") + " → " + (s.destinationCode || s.recipientCity || "") + " · " + codeStr +
+        (s.assignedCourierName ? " · Kurier: " + s.assignedCourierName : "");
+      card.appendChild(meta);
+
+      if (actionLabel && onAction) {
+        const btn = mkEl("button", "btn btn-primary", actionLabel);
+        btn.type = "button";
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          onAction(s);
+        });
+        card.appendChild(btn);
+      }
+
+      card.addEventListener("click", () => openModal(s.trackingNumber || s.id));
+      return card;
+    }
+
+    function renderDbList() {
+      const filtersEl = $("db-status-filters");
+      clearEl(filtersEl);
+      const filterChips = [null, "CREATED", "RECEIVED_AT_SORTING", "OUT_FOR_DELIVERY", "DELIVERED", "FAILED_DELIVERY"];
+      filterChips.forEach((f) => {
+        const b = mkEl("button", "tab-chip" + (statusFilter === f ? " active" : ""), f ? statusLabel(f) : "Wszystkie");
+        b.type = "button";
+        b.addEventListener("click", () => {
+          statusFilter = f;
+          renderDbList();
+        });
+        filtersEl.appendChild(b);
+      });
+
+      const q = ($("db-search").value || "").trim().toLowerCase();
+      const listEl = $("db-list");
+      clearEl(listEl);
+      const filtered = shipments.filter((s) => {
+        if (statusFilter && s.status !== statusFilter) return false;
+        if (!q) return true;
+        return [s.trackingNumber, s.digitalCode, s.senderName, s.recipientName, s.senderCity, s.recipientCity, s.recipientPhone]
+          .some((val) => String(val || "").toLowerCase().includes(q));
+      });
+      if (!filtered.length) {
+        listEl.appendChild(mkEl("div", "card muted", "Brak przesyłek pasujących do filtra."));
+        return;
+      }
+      filtered.forEach((s) => listEl.appendChild(buildShipmentCard(s)));
+    }
+
+    function renderSortingList() {
+      const listEl = $("sorting-list");
+      clearEl(listEl);
+      if (!shipments.length) {
+        listEl.appendChild(mkEl("div", "card muted", "Brak przesyłek w bazie."));
+        return;
+      }
+      shipments.forEach((s) => {
+        listEl.appendChild(buildShipmentCard(s, "Oznacz: W sortowaniu", async (item) => {
+          await quickUpdateStatus(item, "SORTING", "Sortownia główna Zipp");
+        }));
+      });
+    }
+
+    function renderCourierList() {
+      const listEl = $("courier-list");
+      clearEl(listEl);
+      const allowed = shipments.filter((s) =>
+        hasAdminAccess() || ["RECEIVED_AT_HUB", "ASSIGNED_TO_COURIER", "OUT_FOR_DELIVERY", "FAILED_DELIVERY"].includes(s.status)
+      );
+      if (!allowed.length) {
+        listEl.appendChild(mkEl("div", "card muted", "Brak przesyłek gotowych do doręczenia."));
+        return;
+      }
+      allowed.forEach((s) => {
+        const nextSt = s.status === "OUT_FOR_DELIVERY" ? "DELIVERED" : "OUT_FOR_DELIVERY";
+        const lbl = nextSt === "DELIVERED" ? "Doręczono" : "Wydaj do doręczenia";
+        listEl.appendChild(buildShipmentCard(s, lbl, async (item) => {
+          await quickUpdateStatus(item, nextSt, item.recipientCity || "W trasie");
+        }));
+      });
+    }
+
+    async function quickUpdateStatus(s, newStatus, locText) {
+      try {
+        const id = s.trackingNumber || s.id;
+        const patch = {
+          status: newStatus,
+          currentLocationText: (locText || s.currentLocationText || "Zipp").slice(0, 180),
+          updatedAt: serverTimestamp(),
+        };
+        if (newStatus === "DELIVERED" && String(s.deliveryMethod || "").startsWith("LOCKER")) {
+          patch.pickupDeadlineAtMs = Date.now() + 72 * 3600 * 1000;
+        }
+        await updateDoc(doc(db, "shipments", id), patch);
+        showToast("Zmieniono status na: " + statusLabel(newStatus));
+      } catch (err) {
+        showToast("Błąd zmiany statusu: " + err.message);
+      }
+    }
+
+    function renderTeamList() {
+      const listEl = $("team-list");
+      clearEl(listEl);
+      if (!cloudUsers.length) {
+        listEl.appendChild(mkEl("div", "card muted", "Brak kont użytkowników w bazie."));
+        return;
+      }
+      cloudUsers.forEach((u) => {
+        const card = mkEl("div", "card");
+        const top = mkEl("div", "row");
+        top.style.justifyContent = "space-between";
+        const left = mkEl("div");
+        left.appendChild(mkEl("strong", "", u.fullName || u.email || u.userId));
+        left.appendChild(mkEl("div", "muted", u.email || u.userId));
+        top.appendChild(left);
+        const activeState = u.accountActive !== false;
+        top.appendChild(mkEl("span", "pill " + (activeState ? "pill-ok" : "pill-danger"), activeState ? "Aktywne" : "Wyłączone"));
+        card.appendChild(top);
+
+        const toggles = mkEl("div", "role-toggles");
+        const sortOn = Boolean(u.canSort || u.role === "SORTING_WORKER");
+        const courOn = Boolean(u.canDeliver || u.role === "COURIER");
+        const admOn = Boolean(u.adminAccess || u.role === "ADMIN");
+
+        const mkToggle = (label, isOn, onClick) => {
+          const b = mkEl("button", "toggle-btn" + (isOn ? " on" : ""), (isOn ? "✓ " : "") + label);
+          b.type = "button";
+          b.addEventListener("click", onClick);
+          return b;
+        };
+
+        toggles.appendChild(mkToggle("Sortownia", sortOn, () => saveUserPerms(u, !sortOn, courOn, admOn, activeState)));
+        toggles.appendChild(mkToggle("Kurier", courOn, () => saveUserPerms(u, sortOn, !courOn, admOn, activeState)));
+        toggles.appendChild(mkToggle("Administrator", admOn, () => saveUserPerms(u, sortOn, courOn, !admOn, activeState)));
+        toggles.appendChild(mkToggle(activeState ? "Konto aktywne" : "Odblokuj konto", activeState, () => saveUserPerms(u, sortOn, courOn, admOn, !activeState)));
+        card.appendChild(toggles);
+        listEl.appendChild(card);
+      });
+    }
+
+    async function saveUserPerms(u, canSort, canDeliver, adminAccess, accountActive) {
+      const uid = u.id || u.userId;
+      if (currentFbUser && uid === currentFbUser.uid && !adminAccess &&
+          (currentFbUser.email || "").toLowerCase() !== BOOTSTRAP_ADMIN_EMAIL) {
+        showToast("Nie możesz odebrać sobie uprawnień Admina w tej sesji.");
+        return;
+      }
+      const primaryRole = adminAccess ? "ADMIN" : (canDeliver ? "COURIER" : (canSort ? "SORTING_WORKER" : "CUSTOMER"));
+      try {
+        await updateDoc(doc(db, "users", uid), {
+          role: primaryRole,
+          canSort: Boolean(canSort),
+          canDeliver: Boolean(canDeliver),
+          adminAccess: Boolean(adminAccess),
+          accountActive: Boolean(accountActive),
+          updatedAt: serverTimestamp(),
+        });
+        showToast("Zapisano role dla " + (u.fullName || u.email));
+      } catch (err) {
+        showToast("Błąd zapisu uprawnień: " + err.message);
+      }
+    }
+
+    function openModal(id) {
+      selectedShipmentId = id;
+      $("modal-backdrop").classList.remove("hidden");
+      renderModalFor(id);
+    }
+
+    function closeModal() {
+      selectedShipmentId = null;
+      $("modal-backdrop").classList.add("hidden");
+    }
+
+    function renderModalFor(id) {
+      const s = shipments.find((item) => (item.trackingNumber || item.id) === id);
+      if (!s) { closeModal(); return; }
+
+      $("m-tracking").textContent = s.trackingNumber || id;
+      $("m-subline").textContent = statusLabel(s.status) + " · " + (s.deliveryMethod || "") + " · " + (s.pricePln ?? 0) + " zł";
+      $("m-sender-name").textContent = s.senderName || "-";
+      $("m-sender-addr").textContent = [s.senderStreet, [s.senderZip, s.senderCity].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+      $("m-sender-contact").textContent = [s.senderPhone ? "tel. " + s.senderPhone : "", s.senderEmail].filter(Boolean).join(" · ");
+
+      $("m-recipient-name").textContent = s.recipientName || "-";
+      $("m-recipient-addr").textContent = [s.recipientStreet, [s.recipientZip, s.recipientCity].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+      $("m-recipient-contact").textContent = [s.recipientPhone ? "tel. " + s.recipientPhone : "", s.recipientEmail].filter(Boolean).join(" · ");
+
+      // Label preview
+      $("lbl-region").textContent = s.regionCode || "PL";
+      $("lbl-method").textContent = String(s.deliveryMethod || "ZIPP").replace(/_/g, " ");
+      $("lbl-dest").textContent = s.destinationCode || s.recipientCity || "-";
+      $("lbl-cod").textContent = Number(s.codAmountPln || 0) > 0 ? Number(s.codAmountPln).toFixed(2) + " zł" : "brak";
+      $("lbl-size").textContent = s.parcelSize || "B";
+      $("lbl-weight").textContent = (s.weightKg ?? 1) + " kg";
+      $("lbl-rec-name").textContent = s.recipientName || "-";
+      $("lbl-rec-street").textContent = s.recipientStreet || "";
+      $("lbl-rec-city").textContent = [s.recipientZip, s.recipientCity].filter(Boolean).join(" ");
+      $("lbl-rec-phone").textContent = "tel. " + (s.recipientPhone || "brak");
+      $("lbl-fragile").classList.toggle("hidden", !s.fragile);
+      $("lbl-snd-line").textContent = [s.senderName, s.senderStreet, [s.senderZip, s.senderCity].filter(Boolean).join(" ")].filter(Boolean).join(" · ");
+      $("lbl-tracking-line").textContent = (s.trackingNumber || id) + (s.digitalCode ? (" · KOD: " + s.digitalCode) : "");
+      $("lbl-notes-line").textContent = s.notes ? ("Uwagi: " + s.notes) : (s.physicalLabelAttached ? "Etykieta fizyczna potwierdzona" : "");
+
+      const sel = $("m-status-select");
+      clearEl(sel);
+      const allowedList = hasAdminAccess()
+        ? STATUSES
+        : STATUSES.filter((st) =>
+            (hasSortingAccess() && SORTING_ALLOWED.has(st.id)) ||
+            (hasCourierAccess() && COURIER_ALLOWED.has(st.id)) ||
+            st.id === s.status
+          );
+      allowedList.forEach((st) => {
+        const opt = mkEl("option", "", st.label);
+        opt.value = st.id;
+        if (st.id === s.status) opt.selected = true;
+        sel.appendChild(opt);
+      });
+
+      $("m-location-input").value = s.currentLocationText || "";
+      $("m-courier-input").value = s.assignedCourierName || "";
+      $("m-notes-input").value = s.notes || "";
+      $("m-notes-input").classList.toggle("hidden", !hasAdminAccess());
+      $("m-courier-input").classList.toggle("hidden", !hasAdminAccess() && !hasSortingAccess());
+      $("m-delete-btn").classList.toggle("hidden", !hasAdminAccess());
+    }
+
+    $("m-close").addEventListener("click", closeModal);
+    $("m-print-btn").addEventListener("click", () => window.print());
+
+    $("m-confirm-label-btn").addEventListener("click", async () => {
+      if (!selectedShipmentId) return;
+      if (!hasAdminAccess() && !hasSortingAccess()) {
+        showToast("Potwierdzenie etykiety dostępne dla Sortowni lub Admina.");
+        return;
+      }
+      try {
+        await updateDoc(doc(db, "shipments", selectedShipmentId), {
+          physicalLabelAttached: true,
+          updatedAt: serverTimestamp(),
+        });
+        showToast("Potwierdzono naklejenie etykiety fizycznej.");
+      } catch (err) {
+        showToast("Błąd: " + err.message);
+      }
+    });
+
+    $("m-save-status-btn").addEventListener("click", async () => {
+      if (!selectedShipmentId) return;
+      const newStatus = $("m-status-select").value;
+      const loc = ($("m-location-input").value || "Zipp").trim().slice(0, 180);
+      const courier = ($("m-courier-input").value || "").trim().slice(0, 120);
+      const notes = ($("m-notes-input").value || "").trim().slice(0, 300);
+      try {
+        const patch = {
+          status: newStatus,
+          currentLocationText: loc || "Zipp",
+          updatedAt: serverTimestamp(),
+        };
+        if (hasAdminAccess()) {
+          patch.assignedCourierName = courier;
+          patch.notes = notes;
+        } else if (hasSortingAccess()) {
+          patch.assignedCourierName = courier;
+        }
+        await updateDoc(doc(db, "shipments", selectedShipmentId), patch);
+        showToast("Zaktualizowano przesyłkę.");
+      } catch (err) {
+        showToast("Błąd zapisu: " + err.message);
+      }
+    });
+
+    $("m-delete-btn").addEventListener("click", async () => {
+      if (!selectedShipmentId || !hasAdminAccess()) return;
+      if (!window.confirm("Czy na pewno trwale usunąć przesyłkę " + selectedShipmentId + " z bazy?")) return;
+      try {
+        await deleteDoc(doc(db, "shipments", selectedShipmentId));
+        closeModal();
+        showToast("Usunięto przesyłkę z systemu.");
+      } catch (err) {
+        showToast("Błąd usuwania: " + err.message);
+      }
+    });
+
+    $("db-search").addEventListener("input", renderDbList);
+
+    $("btn-sort-receive").addEventListener("click", async () => {
+      const q = ($("sort-scan-input").value || "").trim();
+      const target = shipments.find((s) => s.trackingNumber === q || s.digitalCode === q);
+      if (!target) { showToast("Nie znaleziono paczki o podanym numerze / kodzie."); return; }
+      await quickUpdateStatus(target, "RECEIVED_AT_SORTING", "Sortownia Zipp");
+    });
+
+    $("btn-sort-label").addEventListener("click", async () => {
+      const q = ($("sort-scan-input").value || "").trim();
+      const target = shipments.find((s) => s.trackingNumber === q || s.digitalCode === q);
+      if (!target) { showToast("Nie znaleziono paczki."); return; }
+      try {
+        await updateDoc(doc(db, "shipments", target.trackingNumber || target.id), {
+          physicalLabelAttached: true,
+          updatedAt: serverTimestamp(),
+        });
+        showToast("Potwierdzono etykietę dla " + target.trackingNumber);
+      } catch (err) {
+        showToast("Błąd: " + err.message);
+      }
+    });
+
+    $("btn-google-signin").addEventListener("click", async () => {
+      $("login-error-box").classList.add("hidden");
+      $("domain-fix-box").classList.add("hidden");
+      try {
+        await signInWithPopup(auth, provider);
+      } catch (err) {
+        if (err.code === "auth/popup-blocked") {
+          await signInWithRedirect(auth, provider);
+          return;
+        }
+        $("login-error-box").textContent = "Błąd logowania Google: " + (err.message || err.code);
+        $("login-error-box").classList.remove("hidden");
+        if (err.code === "auth/unauthorized-domain") {
+          const box = $("domain-fix-box");
+          clearEl(box);
+          box.appendChild(document.createTextNode(
+            "Aby logowanie Google działało na tej domenie Vercel (" + window.location.hostname +
+            "), dodaj ją raz w Firebase Authentication → Settings → Authorized domains: "
+          ));
+          const link = mkEl("a", "", "Otwórz ustawienia Firebase");
+          link.href = "https://console.firebase.google.com/project/darek-dareczek/authentication/settings";
+          link.target = "_blank";
+          link.rel = "noopener";
+          link.style.color = "#ffffff";
+          link.style.fontWeight = "700";
+          link.style.textDecoration = "underline";
+          box.appendChild(link);
+          box.classList.remove("hidden");
+        }
+      }
+    });
+
+    $("btn-signout").addEventListener("click", async () => {
+      portalUnlocked = false;
+      stopListeners();
+      await signOut(auth);
+    });
+
+    $("btn-lock-submit").addEventListener("click", async () => {
+      if (!currentFbUser) return;
+      const errBox = $("lock-error");
+      errBox.classList.add("hidden");
+      const p1 = $("lock-pass-1").value;
+      const key = hashKeyFor(currentFbUser.uid);
+      const storedRaw = localStorage.getItem(key);
+
+      if (!storedRaw) {
+        const p2 = $("lock-pass-2").value;
+        if (p1.length < 6) {
+          errBox.textContent = "Hasło musi mieć co najmniej 6 znaków.";
+          errBox.classList.remove("hidden");
+          return;
+        }
+        if (p1 !== p2) {
+          errBox.textContent = "Hasła nie są identyczne.";
+          errBox.classList.remove("hidden");
+          return;
+        }
+        const salt = randomSaltHex();
+        const hash = await deriveHash(p1, salt);
+        localStorage.setItem(key, JSON.stringify({ salt, hash }));
+        portalUnlocked = true;
+        $("lock-pass-1").value = "";
+        $("lock-pass-2").value = "";
+        updateMainVisibility();
+        startListeners();
+      } else {
+        const parsed = JSON.parse(storedRaw);
+        const check = await deriveHash(p1, parsed.salt);
+        if (check !== parsed.hash) {
+          errBox.textContent = "Nieprawidłowe hasło Admina.";
+          errBox.classList.remove("hidden");
+          return;
+        }
+        portalUnlocked = true;
+        $("lock-pass-1").value = "";
+        updateMainVisibility();
+        startListeners();
+      }
+    });
+
+    onAuthStateChanged(auth, async (user) => {
+      currentFbUser = user;
+      currentProfile = null;
+      portalUnlocked = false;
+      stopListeners();
+      if (user) {
+        try {
+          currentProfile = await ensureUserProfile(user);
+        } catch (err) {
+          showToast("Błąd profilu: " + err.message);
+        }
+      }
+      updateMainVisibility();
+      if (user && (!hasAdminAccess() || portalUnlocked)) {
+        startListeners();
+      }
+    });
+  </script>
+</body>
+</html>

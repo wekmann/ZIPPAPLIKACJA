@@ -521,8 +521,8 @@
           <span class="live-dot"></span>
           <span id="os-detected-label">Gotowa do pobrania</span>
         </div>
-        <a class="portal-pill" href="https://ais-pre-ymlmlgl4ieicicai2uu4qy-1050272180207.europe-west2.run.app" target="_blank" rel="noopener">
-          <span>Otwórz Zipp + Panel Admina</span>
+        <a class="portal-pill" href="./panel">
+          <span>Panel Pracownika i Admina</span>
         </a>
       </div>
     </header>
@@ -654,17 +654,17 @@
 
     <section class="hub-strip">
       <div class="section-head">
-        <h2>Oba adresy Zipp pod ręką</h2>
-        <p>Bezpośrednie linki do centrum pobierania oraz aplikacji z Panelem Pracownika i Admina.</p>
+        <h2>Obie strony Zipp pod ręką</h2>
+        <p>Bezpośrednie przejście między stroną pobierania aplikacji a webowym Panelem Pracownika i Admina.</p>
       </div>
       <div class="hub-links">
-        <a class="hub-link-card" href="https://wekmann.github.io/zippaplikacja/" target="_blank" rel="noopener">
+        <a class="hub-link-card" href="./">
           <span class="hub-link-title">1. Strona pobierania Zipp (Android / iOS)</span>
-          <span class="hub-link-url">https://wekmann.github.io/zippaplikacja/</span>
+          <span class="hub-link-url" id="hub-download-url">/ (aktywna tutaj)</span>
         </a>
-        <a class="hub-link-card" href="https://ais-pre-ymlmlgl4ieicicai2uu4qy-1050272180207.europe-west2.run.app" target="_blank" rel="noopener">
-          <span class="hub-link-title">2. Aplikacja Zipp + Panel Pracownika i Admina</span>
-          <span class="hub-link-url">https://ais-pre-ymlmlgl4ieicicai2uu4qy-1050272180207.europe-west2.run.app</span>
+        <a class="hub-link-card" href="./panel">
+          <span class="hub-link-title">2. Panel Pracownika i Admina (Baza + Role + Etykiety)</span>
+          <span class="hub-link-url" id="hub-panel-url">/panel</span>
         </a>
         <a class="hub-link-card" href="https://github.com/wekmann/zippaplikacja/releases/latest" target="_blank" rel="noopener">
           <span class="hub-link-title">3. Bezpośrednie wydanie APK (GitHub Releases)</span>
@@ -724,7 +724,16 @@
   <script>
     (function () {
       var FALLBACK_APK = "https://github.com/wekmann/zippaplikacja/releases/download/latest/Zipp.apk";
-      var WEB_APP_URL = "https://ais-pre-ymlmlgl4ieicicai2uu4qy-1050272180207.europe-west2.run.app";
+      var WEB_APP_URL = window.location.origin + "/";
+
+      var hubDlEl = document.getElementById("hub-download-url");
+      var hubPanelEl = document.getElementById("hub-panel-url");
+      if (hubDlEl && window.location.origin && window.location.origin !== "null") {
+        hubDlEl.textContent = window.location.origin + "/";
+      }
+      if (hubPanelEl && window.location.origin && window.location.origin !== "null") {
+        hubPanelEl.textContent = new URL("./panel", window.location.href).href;
+      }
 
       var verEl = document.getElementById("ver-label");
       var sizeEl = document.getElementById("size-label");
