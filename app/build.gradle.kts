@@ -19,7 +19,10 @@ android {
     val ciVersionCode = (project.findProperty("zippVersionCode") as String?)?.toIntOrNull()?.coerceAtLeast(1) ?: 1
     val ciVersionName = (project.findProperty("zippVersionName") as String?)?.trim()?.takeIf { it.isNotEmpty() } ?: "1.0"
     val rawCiRepo = (project.findProperty("zippGithubRepo") as String?)?.trim().orEmpty()
-    val ciRepo = rawCiRepo.filter { it.isLetterOrDigit() || it == '.' || it == '_' || it == '-' || it == '/' }
+    val ciRepo =
+      rawCiRepo
+        .filter { it.isLetterOrDigit() || it == '.' || it == '_' || it == '-' || it == '/' }
+        .ifBlank { "wekmann/zippaplikacja" }
     versionCode = ciVersionCode
     versionName = ciVersionName
     buildConfigField("String", "GITHUB_REPO", "\"$ciRepo\"")

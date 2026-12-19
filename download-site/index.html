@@ -350,6 +350,8 @@
       var btnEl = document.getElementById("download-btn");
       var btnLabel = document.getElementById("btn-label");
 
+      var FALLBACK_APK = "https://github.com/wekmann/zippaplikacja/releases/download/latest/Zipp.apk";
+
       // Clean placeholder defaults if opened statically before CI replacement
       if (verEl && verEl.textContent.indexOf("__") !== -1) verEl.textContent = "Najnowsza";
       if (sizeEl && sizeEl.textContent.indexOf("__") !== -1) sizeEl.textContent = "APK";
@@ -357,39 +359,43 @@
         updatedEl.textContent = "Plik Zipp.apk gotowy do pobrania.";
       }
 
+      function applyReleaseData(data) {
+        if (!data) return;
+        if (data.versionName && verEl) {
+          verEl.textContent = "v" + data.versionName;
+        }
+        if (data.sizeLabel && sizeEl) {
+          sizeEl.textContent = data.sizeLabel;
+        }
+        if (data.notes && notesEl) {
+          notesEl.textContent = data.notes;
+        }
+        if (data.builtAt && updatedEl) {
+          updatedEl.textContent = "Ostatnia aktualizacja: " + data.builtAt;
+        }
+        if (data.versionName && btnLabel) {
+          btnLabel.textContent = "Pobierz Zipp v" + data.versionName + " (.apk)";
+        }
+      }
+
+      // Check whether ./Zipp.apk is hosted right alongside this page; if not, point directly to GitHub Releases
+      if (btnEl) {
+        fetch("./Zipp.apk", { method: "HEAD" })
+          .then(function (headResp) {
+            if (!headResp.ok) btnEl.href = FALLBACK_APK;
+          })
+          .catch(function () {
+            btnEl.href = FALLBACK_APK;
+          });
+      }
+
       fetch("./version.json?t=" + Date.now(), { cache: "no-store" })
-        .then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (data) {
-          if (!data) return;
-          if (data.versionName && verEl) {
-            verEl.textContent = "v" + data.versionName;
-          }
-          if (data.sizeLabel && sizeEl) {
-            sizeEl.textContent = data.sizeLabel;
-          }
-          if (data.notes && notesEl) {
-            notesEl.textContent = data.notes;
-          }
-          if (data.builtAt && updatedEl) {
-            updatedEl.textContent = "Ostatnia aktualizacja: " + data.builtAt;
-          }
-          // Prefer local ./Zipp.apk hosted right alongside index.html for instant download;
-          // fall back to release apkUrl only if ./Zipp.apk is unavailable (e.g. external mirror).
-          if (data.apkUrl && btnEl) {
-            fetch("./Zipp.apk", { method: "HEAD" })
-              .then(function (headResp) {
-                if (!headResp.ok) {
-                  btnEl.href = data.apkUrl;
-                }
-              })
-              .catch(function () {
-                btnEl.href = data.apkUrl;
-              });
-          }
-          if (data.versionName && btnLabel) {
-            btnLabel.textContent = "Pobierz Zipp v" + data.versionName + " (.apk)";
-          }
+        .then(function (r) {
+          if (r.ok) return r.json();
+          return fetch("https://wekmann.github.io/zippaplikacja/version.json?t=" + Date.now(), { cache: "no-store" })
+            .then(function (r2) { return r2.ok ? r2.json() : null; });
         })
+        .then(applyReleaseData)
         .catch(function () {});
     })();
   </script>
