@@ -32,12 +32,14 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.OpenInBrowser
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.QrCode2
@@ -45,6 +47,7 @@ import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -100,6 +103,8 @@ fun AccountScreen(
   notifications: List<NotificationEntity>,
   monoLogo: Boolean = false,
   onToggleMonoLogo: (Boolean) -> Unit = {},
+  themeMode: Int = 0,
+  onSetThemeMode: (Int) -> Unit = {},
   isCloudSynced: Boolean = false,
   activeGithubRepo: String = "",
   updateState: UpdateCheckState = UpdateCheckState.Idle,
@@ -107,6 +112,7 @@ fun AccountScreen(
   onCheckUpdates: () -> Unit = {},
   onDownloadUpdate: (RemoteAppUpdate) -> Unit = {},
   onOpenDownloadSite: () -> Unit = {},
+  onOpenStaffPortal: () -> Unit = {},
   onSignOutComplete: () -> Unit,
   onMarkAllRead: () -> Unit,
   onMarkNotificationRead: (Long) -> Unit,
@@ -262,6 +268,47 @@ fun AccountScreen(
                   Spacer(Modifier.width(6.dp))
                   Text("Wyloguj się", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+              }
+            }
+          }
+        }
+      }
+
+      item(key = "staff_portal") {
+        ZippEntrance(delayMs = 25) {
+          Surface(
+            modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, ZippOrange.copy(alpha = 0.4f)),
+          ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+              Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Surface(shape = RoundedCornerShape(12.dp), color = palette.orangeBg, modifier = Modifier.size(42.dp)) {
+                  Icon(
+                    Icons.Outlined.AdminPanelSettings,
+                    contentDescription = null,
+                    tint = ZippOrange,
+                    modifier = Modifier.padding(9.dp),
+                  )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                  Text("Strefa Pracownika i Admina", style = MaterialTheme.typography.titleMedium)
+                  Text(
+                    "Panel logistyki, sortowni, kuriera, podglądu etykiet i zarządzania bazą Zipp.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                }
+              }
+              Button(
+                onClick = onOpenStaffPortal,
+                colors = ButtonDefaults.buttonColors(containerColor = ZippOrange, contentColor = Color.White),
+                modifier = Modifier.fillMaxWidth().height(48.dp).testTag("account_staff_portal_button"),
+              ) {
+                Icon(Icons.Outlined.AdminPanelSettings, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Otwórz panel pracownika / Admina", maxLines = 1, overflow = TextOverflow.Ellipsis)
               }
             }
           }
@@ -564,6 +611,34 @@ fun AccountScreen(
               onCheckedChange = onToggleMonoLogo,
               modifier = Modifier.testTag("account_mono_logo_switch"),
             )
+          }
+        }
+      }
+    }
+
+    item(key = "theme_prefs") {
+      ZippEntrance(delayMs = 55) {
+        Surface(
+          modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
+          shape = RoundedCornerShape(20.dp),
+          color = MaterialTheme.colorScheme.surface,
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        ) {
+          Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              Icon(Icons.Outlined.Palette, contentDescription = null, tint = ZippOrange)
+              Text("Wygląd aplikacji", style = MaterialTheme.typography.titleMedium)
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              listOf("Systemowy", "Jasny", "Ciemny").forEachIndexed { idx, label ->
+                FilterChip(
+                  selected = themeMode == idx,
+                  onClick = { onSetThemeMode(idx) },
+                  label = { Text(label, maxLines = 1) },
+                  modifier = Modifier.testTag("account_theme_$idx"),
+                )
+              }
+            }
           }
         }
       }

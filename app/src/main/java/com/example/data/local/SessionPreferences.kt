@@ -18,6 +18,9 @@ class SessionPreferences(private val context: Context) {
   private val keyMonoLabelLogo = booleanPreferencesKey("mono_label_logo")
   private val keyGithubRepo = stringPreferencesKey("zipp_github_repo")
   private val keyDismissedUpdateCode = intPreferencesKey("dismissed_update_version_code")
+  private val keyThemeMode = intPreferencesKey("zipp_theme_mode") // 0 = System, 1 = Light, 2 = Dark
+  private val keyPortalAdminClaimed = booleanPreferencesKey("portal_admin_password_claimed")
+  private val keyActiveStaffUserId = longPreferencesKey("active_staff_user_id")
 
   val currentUserId: Flow<Long?> =
     context.zippDataStore.data.map { prefs -> prefs[keyCurrentUserId] }
@@ -33,6 +36,15 @@ class SessionPreferences(private val context: Context) {
 
   val dismissedUpdateCode: Flow<Int> =
     context.zippDataStore.data.map { prefs -> prefs[keyDismissedUpdateCode] ?: 0 }
+
+  val themeMode: Flow<Int> =
+    context.zippDataStore.data.map { prefs -> prefs[keyThemeMode] ?: 0 }
+
+  val portalAdminPasswordClaimed: Flow<Boolean> =
+    context.zippDataStore.data.map { prefs -> prefs[keyPortalAdminClaimed] ?: false }
+
+  val activeStaffUserId: Flow<Long?> =
+    context.zippDataStore.data.map { prefs -> prefs[keyActiveStaffUserId] }
 
   suspend fun setCurrentUserId(userId: Long?) {
     context.zippDataStore.edit { prefs ->
@@ -54,5 +66,19 @@ class SessionPreferences(private val context: Context) {
 
   suspend fun setDismissedUpdateCode(versionCode: Int) {
     context.zippDataStore.edit { prefs -> prefs[keyDismissedUpdateCode] = versionCode }
+  }
+
+  suspend fun setThemeMode(mode: Int) {
+    context.zippDataStore.edit { prefs -> prefs[keyThemeMode] = mode.coerceIn(0, 2) }
+  }
+
+  suspend fun setPortalAdminPasswordClaimed(claimed: Boolean) {
+    context.zippDataStore.edit { prefs -> prefs[keyPortalAdminClaimed] = claimed }
+  }
+
+  suspend fun setActiveStaffUserId(userId: Long?) {
+    context.zippDataStore.edit { prefs ->
+      if (userId == null) prefs.remove(keyActiveStaffUserId) else prefs[keyActiveStaffUserId] = userId
+    }
   }
 }

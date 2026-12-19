@@ -21,6 +21,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -86,6 +87,7 @@ import com.example.ui.screens.AccountScreen
 import com.example.ui.screens.CreateShipmentScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.OnboardingAuthScreen
+import com.example.ui.screens.StaffPortalScreen
 import com.example.ui.screens.TrackingScreen
 import com.example.ui.theme.LocalReducedMotion
 import com.example.ui.theme.LocalZippColors
@@ -109,8 +111,16 @@ class MainActivity : ComponentActivity() {
     ZippNotificationHelper.ensureChannel(this)
     consumeNotificationIntent(intent)
     enableEdgeToEdge()
+    val sessionPrefs = SessionPreferences(applicationContext)
     setContent {
-      ZippTheme {
+      val themeMode by sessionPrefs.themeMode.collectAsStateWithLifecycle(initialValue = 0)
+      val darkTheme =
+        when (themeMode) {
+          1 -> false
+          2 -> true
+          else -> isSystemInDarkTheme()
+        }
+      ZippTheme(darkTheme = darkTheme) {
         val pendingTracking by pendingTrackingFromNotification.collectAsStateWithLifecycle()
         ZippRoot(
           pendingNotificationTracking = pendingTracking,
@@ -199,16 +209,22 @@ private fun ZippRoot(
     else -> "signed_out"
   }
 
+  var showStaffPortal by remember { mutableStateOf(false) }
+
   val reduced = LocalReducedMotion.current
   AnimatedContent(
-    targetState = sessionKey,
+    targetState = if (showStaffPortal) "staff_portal" else sessionKey,
     transitionSpec = {
       if (reduced) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
       else fadeIn(tween(220)) togetherWith fadeOut(tween(150))
     },
     label = "authGateTransition",
   ) { keyVal ->
-    if (keyVal == "signed_out") {
+    if (keyVal == "staff_portal") {
+      StaffPortalScreen(
+        onClose = { showStaffPortal = false },
+      )
+    } else if (keyVal == "signed_out") {
       OnboardingAuthScreen(
         onAuthSuccess = { signedInUser ->
           verifiedEmail = null
@@ -217,6 +233,7 @@ private fun ZippRoot(
         onEmailAuthenticated = { email ->
           verifiedEmail = email
         },
+        onOpenStaffPortal = { showStaffPortal = true },
       )
     } else {
       val activeGoogle = firebaseUser
@@ -243,6 +260,7 @@ private fun ZippRoot(
         }
         ZippApp(
           vm = vm,
+          onOpenStaffPortal = { showStaffPortal = true },
           onSignOut = {
             verifiedEmail = null
             vm.onSignedOut()
@@ -256,6 +274,7 @@ private fun ZippRoot(
 @Composable
 private fun ZippApp(
   vm: ZippViewModel,
+  onOpenStaffPortal: () -> Unit,
   onSignOut: () -> Unit,
 ) {
   val context = LocalContext.current
@@ -270,6 +289,8 @@ private fun ZippApp(
   val trackedShipment by vm.trackedShipment.collectAsStateWithLifecycle()
   val trackedHistory by vm.trackedHistory.collectAsStateWithLifecycle()
   val monoLogo by vm.monoLabelLogo.collectAsStateWithLifecycle()
+  val themeMode by vm.themeMode.collectAsStateWithLifecycle()
+  val resendTemplate by vm.resendTemplate.collectAsStateWithLifecycle()
   val customGithubRepo by vm.customGithubRepo.collectAsStateWithLifecycle()
   val updateState by vm.updateState.collectAsStateWithLifecycle()
   val pendingUpdate by vm.pendingUpdateDialog.collectAsStateWithLifecycle()
@@ -459,7 +480,9 @@ private fun ZippApp(
                 HomeScreen(
                   shipments = myShipments,
                   unreadNotifications = unreadCount,
+                  currentUserEmail = currentUser?.email,
                   onTrackSubmit = vm::openTracking,
+                  onCopyCode = { code -> vm.copyText(context, "Kod Zipp", code, "Skopiowano kod $code") },
                   onGoTrack = { vm.navigate(AppDestination.TRACK) },
                   onGoCreate = { vm.navigate(AppDestination.CREATE) },
                   onGoAccount = { vm.navigate(AppDestination.ACCOUNT) },
@@ -473,10 +496,13 @@ private fun ZippApp(
                   shipment = trackedShipment,
                   history = trackedHistory,
                   monoLogo = monoLogo,
+                  currentUserEmail = currentUser?.email,
                   onToggleMonoLogo = vm::setMonoLabelLogo,
                   onSearch = vm::setTrackingQuery,
                   onOpenPdf = { s -> vm.exportAndOpenLabelPdf(context, s) },
                   onSharePdf = { s -> vm.exportAndShareLabelPdf(context, s) },
+                  onShareStatus = { s -> vm.shareShipmentSummary(context, s) },
+                  onResend = vm::startResend,
                   onCopied = vm::showToast,
                   listState = trackListState,
                 )
@@ -484,6 +510,9 @@ private fun ZippApp(
               AppDestination.CREATE ->
                 CreateShipmentScreen(
                   currentUser = currentUser,
+                  savedShipments = myShipments,
+                  resendTemplate = resendTemplate,
+                  onConsumeResendTemplate = vm::consumeResendTemplate,
                   busy = busy,
                   lastCreated = lastCreated,
                   monoLogo = monoLogo,
@@ -502,6 +531,8 @@ private fun ZippApp(
                   notifications = myNotifications,
                   monoLogo = monoLogo,
                   onToggleMonoLogo = vm::setMonoLabelLogo,
+                  themeMode = themeMode,
+                  onSetThemeMode = vm::setThemeMode,
                   isCloudSynced = isCloudSynced,
                   activeGithubRepo = vm.activeGithubRepo(customGithubRepo),
                   updateState = updateState,
@@ -509,6 +540,7 @@ private fun ZippApp(
                   onCheckUpdates = { vm.checkForUpdates(manual = true) },
                   onDownloadUpdate = { update -> vm.openUpdateDownload(context, update) },
                   onOpenDownloadSite = { vm.openDownloadWebsite(context) },
+                  onOpenStaffPortal = onOpenStaffPortal,
                   onSignOutComplete = onSignOut,
                   onMarkAllRead = vm::markAllNotificationsRead,
                   onMarkNotificationRead = vm::markNotificationRead,

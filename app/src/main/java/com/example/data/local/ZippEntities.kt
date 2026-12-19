@@ -17,8 +17,24 @@ data class UserEntity(
   val passwordHash: String,
   val passwordSalt: String,
   val isActive: Boolean = true,
+  val canSort: Boolean = false,
+  val canDeliver: Boolean = false,
+  val isAdmin: Boolean = false,
+  val mustSetPassword: Boolean = false,
   val createdAt: Long = System.currentTimeMillis(),
-)
+) {
+  val hasAdminAccess: Boolean
+    get() = isAdmin || role == "ADMIN"
+
+  val hasSortingAccess: Boolean
+    get() = hasAdminAccess || canSort || role == "SORTING_WORKER"
+
+  val hasCourierAccess: Boolean
+    get() = hasAdminAccess || canDeliver || role == "COURIER"
+
+  val hasStaffPortalAccess: Boolean
+    get() = hasAdminAccess || hasSortingAccess || hasCourierAccess
+}
 
 @Entity(tableName = "hubs", indices = [Index(value = ["code"], unique = true)])
 data class HubEntity(

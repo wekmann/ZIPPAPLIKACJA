@@ -19,6 +19,12 @@ enum class UserRole(val labelPl: String, val shortPl: String) {
     get() = this == ADMIN
 }
 
+enum class StaffAccountPermission {
+  SORTING,
+  COURIER,
+  ADMIN,
+}
+
 enum class ShipmentStatus(
   val labelPl: String,
   val stepOrder: Int,

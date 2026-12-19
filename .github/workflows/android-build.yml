@@ -99,7 +99,7 @@ jobs:
             "builtAt": "${ZIPP_BUILT_AT}",
             "apkUrl": "https://github.com/${{ github.repository }}/releases/download/latest/Zipp.apk",
             "releaseUrl": "https://github.com/${{ github.repository }}/releases/tag/latest",
-            "notes": "Nowa wersja aplikacji Zipp (v${ZIPP_VERSION_NAME}, ${APK_MB}) gotowa do pobrania i instalacji na Androidzie."
+            "notes": "Nowa wersja Zipp (v${ZIPP_VERSION_NAME}, ${APK_MB}): wbudowany Panel Pracownika i Admina (role Kurier/Sortownia/Admin, baza paczek, podgląd etykiet i usuwanie), tryb jasny/ciemny oraz etykiety PDF 100x150 mm."
           }
           EOF
 

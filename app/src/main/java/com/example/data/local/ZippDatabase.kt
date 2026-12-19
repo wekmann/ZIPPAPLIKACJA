@@ -19,7 +19,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
       PaymentEntity::class,
       OfflineQueueEntity::class,
     ],
-  version = 4,
+  version = 5,
   exportSchema = false,
 )
 abstract class ZippDatabase : RoomDatabase() {
@@ -94,6 +94,19 @@ abstract class ZippDatabase : RoomDatabase() {
         }
       }
 
+    val MIGRATION_4_5 =
+      object : Migration(4, 5) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+          db.execSQL("ALTER TABLE users ADD COLUMN canSort INTEGER NOT NULL DEFAULT 0")
+          db.execSQL("ALTER TABLE users ADD COLUMN canDeliver INTEGER NOT NULL DEFAULT 0")
+          db.execSQL("ALTER TABLE users ADD COLUMN isAdmin INTEGER NOT NULL DEFAULT 0")
+          db.execSQL("ALTER TABLE users ADD COLUMN mustSetPassword INTEGER NOT NULL DEFAULT 0")
+          db.execSQL("UPDATE users SET isAdmin = 1, canSort = 1, canDeliver = 1 WHERE role = 'ADMIN'")
+          db.execSQL("UPDATE users SET canSort = 1 WHERE role = 'SORTING_WORKER'")
+          db.execSQL("UPDATE users SET canDeliver = 1 WHERE role = 'COURIER'")
+        }
+      }
+
     fun getInstance(context: Context): ZippDatabase {
       return INSTANCE
         ?: synchronized(this) {
@@ -103,7 +116,7 @@ abstract class ZippDatabase : RoomDatabase() {
                 ZippDatabase::class.java,
                 "zipp_logistics.db",
               )
-              .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+              .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
               .build()
               .also { INSTANCE = it }
         }

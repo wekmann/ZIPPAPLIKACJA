@@ -17,6 +17,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -39,9 +41,12 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.LocalShipping
 import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Share
@@ -58,6 +63,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -73,9 +79,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -89,6 +94,7 @@ import com.example.data.model.ShipmentStatus
 import com.example.ui.components.DigitalCodeBadgeCard
 import com.example.ui.components.ShipmentStatusBadge
 import com.example.ui.components.StatusTimeline
+import com.example.ui.components.ZippAnimatedReveal
 import com.example.ui.components.ZippEntrance
 import com.example.ui.components.ZippLabelPreviewCard
 import com.example.ui.theme.LocalReducedMotion
@@ -97,6 +103,7 @@ import com.example.ui.theme.ZippOrange
 import com.example.util.ZippFormatters
 import kotlinx.coroutines.delay
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TrackingScreen(
   activeTracking: String,
@@ -104,30 +111,36 @@ fun TrackingScreen(
   shipment: ShipmentEntity?,
   history: List<StatusHistoryEntity>,
   monoLogo: Boolean,
+  currentUserEmail: String? = null,
   onToggleMonoLogo: (Boolean) -> Unit,
   onSearch: (String) -> Unit,
   onOpenPdf: (ShipmentEntity) -> Unit,
   onSharePdf: (ShipmentEntity) -> Unit,
+  onShareStatus: (ShipmentEntity) -> Unit = {},
+  onResend: (ShipmentEntity) -> Unit = {},
   onCopied: (String) -> Unit = {},
   listState: LazyListState = rememberLazyListState(),
   modifier: Modifier = Modifier,
 ) {
+  val context = LocalContext.current
   val palette = LocalZippColors.current
   val reduced = LocalReducedMotion.current
-  val clipboard = LocalClipboardManager.current
   var input by remember(activeTracking) { mutableStateOf(activeTracking) }
   var previewTab by remember { mutableIntStateOf(0) }
-  var listFilter by remember { mutableIntStateOf(0) } // 0 = Wszystkie, 1 = Aktywne, 2 = Doręczone
+  var listFilter by remember { mutableIntStateOf(0) } // 0=Wszystkie, 1=Aktywne, 2=Odbierane, 3=Nadane, 4=Doręczone
+  var showFullDetails by remember(shipment?.trackingNumber) { mutableStateOf(false) }
 
   val filteredChips =
-    remember(allShipments, listFilter) {
+    remember(allShipments, listFilter, currentUserEmail) {
       val base =
         when (listFilter) {
           1 -> allShipments.filter { it.status != ShipmentStatus.DELIVERED.name && it.status != ShipmentStatus.RETURNED_TO_SENDER.name }
-          2 -> allShipments.filter { it.status == ShipmentStatus.DELIVERED.name }
+          2 -> allShipments.filter { ZippFormatters.isIncomingFor(it, currentUserEmail) }
+          3 -> allShipments.filter { !ZippFormatters.isIncomingFor(it, currentUserEmail) }
+          4 -> allShipments.filter { it.status == ShipmentStatus.DELIVERED.name }
           else -> allShipments
         }
-      base.take(10)
+      base.take(12)
     }
 
   LaunchedEffect(shipment?.trackingNumber, shipment?.labelFormat) {
@@ -181,7 +194,7 @@ fun TrackingScreen(
       item(key = "track_filters") {
         Column(modifier = Modifier.fillMaxWidth().widthIn(max = 840.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
           LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val labels = listOf("Wszystkie", "Aktywne", "Doręczone")
+            val labels = listOf("Wszystkie", "Aktywne", "Odbierane", "Nadane", "Doręczone")
             items(labels.size) { idx ->
               FilterChip(
                 selected = listFilter == idx,
@@ -258,12 +271,25 @@ fun TrackingScreen(
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
           ) {
             Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+              val isIncoming = ZippFormatters.isIncomingFor(shipment, currentUserEmail)
               Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.Top,
               ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                  Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = if (isIncoming) palette.infoBg else palette.orangeBg,
+                  ) {
+                    Text(
+                      if (isIncoming) "Odbierasz paczkę" else "Nadana przez Ciebie",
+                      style = MaterialTheme.typography.labelSmall,
+                      fontWeight = FontWeight.Bold,
+                      color = if (isIncoming) palette.infoFg else palette.orangeFg,
+                      modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                  }
                   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                       ZippFormatters.groupTracking(shipment.trackingNumber),
@@ -275,7 +301,7 @@ fun TrackingScreen(
                     )
                     IconButton(
                       onClick = {
-                        clipboard.setText(AnnotatedString(shipment.trackingNumber))
+                        ZippFormatters.copyToClipboard(context, "Numer Zipp", shipment.trackingNumber)
                         onCopied("Skopiowano numer ${shipment.trackingNumber}")
                       },
                       modifier = Modifier.testTag("tracking_copy_button"),
@@ -309,6 +335,58 @@ fun TrackingScreen(
                 InfoColumn("Gabaryt", "${size.code} · ${ZippFormatters.formatKg(shipment.weightKg)}", Modifier.weight(1f))
                 InfoColumn("Rejon", shipment.regionCode, Modifier.weight(0.8f))
                 InfoColumn("Koszt", ZippFormatters.formatPln(shipment.pricePln), Modifier.weight(1f))
+              }
+
+              TextButton(
+                onClick = { showFullDetails = !showFullDetails },
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+                modifier = Modifier.testTag("tracking_toggle_details_button"),
+              ) {
+                Text(
+                  if (showFullDetails) "Ukryj pełne dane adresowe" else "Pokaż nadawcę, odbiorcę i szczegóły",
+                  style = MaterialTheme.typography.labelLarge,
+                )
+                Spacer(Modifier.width(4.dp))
+                Icon(
+                  if (showFullDetails) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                  contentDescription = null,
+                  modifier = Modifier.size(18.dp),
+                )
+              }
+
+              ZippAnimatedReveal(visible = showFullDetails) {
+                Surface(
+                  shape = RoundedCornerShape(14.dp),
+                  color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                  modifier = Modifier.fillMaxWidth(),
+                ) {
+                  Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Nadawca: ${shipment.senderName}", style = MaterialTheme.typography.labelLarge)
+                    Text(
+                      "${shipment.senderStreet}, ${shipment.senderZip} ${shipment.senderCity} · ${shipment.senderEmail}",
+                      style = MaterialTheme.typography.bodySmall,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Text("Odbiorca: ${shipment.recipientName}", style = MaterialTheme.typography.labelLarge)
+                    val phoneTxt =
+                      if (shipment.maskRecipientPhone) ZippFormatters.maskPhone(shipment.recipientPhone)
+                      else shipment.recipientPhone
+                    Text(
+                      "${shipment.recipientStreet}, ${shipment.recipientZip} ${shipment.recipientCity} · tel. $phoneTxt",
+                      style = MaterialTheme.typography.bodySmall,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (shipment.codAmountPln > 0.0 || shipment.fragile || shipment.notes.isNotBlank()) {
+                      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                      FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (shipment.fragile) Text("Oznaczenie: KRUCHE", style = MaterialTheme.typography.labelSmall, color = palette.orangeFg)
+                        if (shipment.codAmountPln > 0.0) Text("Pobranie: ${ZippFormatters.formatPln(shipment.codAmountPln)}", style = MaterialTheme.typography.labelSmall)
+                        if (shipment.notes.isNotBlank()) Text("Uwagi: ${shipment.notes}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                      }
+                    }
+                  }
+                }
               }
 
               Surface(
@@ -383,6 +461,25 @@ fun TrackingScreen(
                       strokeCap = StrokeCap.Round,
                     )
                   }
+                }
+              }
+
+              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(
+                  onClick = { onShareStatus(shipment) },
+                  modifier = Modifier.weight(1f).height(48.dp).testTag("tracking_share_status_button"),
+                ) {
+                  Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                  Spacer(Modifier.width(6.dp))
+                  Text("Udostępnij status", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                OutlinedButton(
+                  onClick = { onResend(shipment) },
+                  modifier = Modifier.weight(1f).height(48.dp).testTag("tracking_resend_button"),
+                ) {
+                  Icon(Icons.Outlined.Replay, contentDescription = null, modifier = Modifier.size(18.dp))
+                  Spacer(Modifier.width(6.dp))
+                  Text("Nadaj ponownie", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
               }
             }

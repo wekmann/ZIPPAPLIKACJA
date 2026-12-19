@@ -9,7 +9,11 @@
         "fullName": { "type": "string", "description": "Display name." },
         "email": { "type": "string", "format": "email", "description": "Verified Google email." },
         "phone": { "type": "string", "description": "Optional phone number." },
-        "role": { "type": "string", "enum": ["CUSTOMER", "SORTING_WORKER", "COURIER", "ADMIN"], "description": "RBAC role controlled by admin." },
+        "role": { "type": "string", "enum": ["CUSTOMER", "SORTING_WORKER", "COURIER", "ADMIN"], "description": "Primary RBAC role controlled by admin." },
+        "canSort": { "type": "boolean", "description": "Grants sorting worker permissions." },
+        "canDeliver": { "type": "boolean", "description": "Grants courier delivery permissions." },
+        "adminAccess": { "type": "boolean", "description": "Grants full administrator permissions." },
+        "accountActive": { "type": "boolean", "description": "Whether the staff/user account is active." },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
       },

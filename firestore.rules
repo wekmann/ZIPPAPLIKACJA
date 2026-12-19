@@ -20,10 +20,54 @@ service cloud.firestore {
              ? request.auth.token.email.lower()
              : '';
     }
-    function isAdmin() {
+    function isBootstrapAdmin() {
       return isSignedIn() &&
              request.auth.token.email_verified == true &&
              request.auth.token.email == 'polsatsejmwojtaszko1@gmail.com';
+    }
+    function hasActiveProfile() {
+      return isSignedIn() &&
+             request.auth.token.email_verified == true &&
+             exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+    function callerData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+    function isAdmin() {
+      return isBootstrapAdmin() ||
+             (hasActiveProfile() &&
+              callerData().get('accountActive', true) == true &&
+              (callerData().role == 'ADMIN' || callerData().get('adminAccess', false) == true));
+    }
+    function isStaff() {
+      return isBootstrapAdmin() ||
+             (hasActiveProfile() &&
+              callerData().get('accountActive', true) == true &&
+              (callerData().role in ['ADMIN', 'SORTING_WORKER', 'COURIER'] ||
+               callerData().get('adminAccess', false) == true ||
+               callerData().get('canSort', false) == true ||
+               callerData().get('canDeliver', false) == true));
+    }
+    function checkStaffShipmentUpdate(p, inc, ex) {
+      return p.get('accountActive', true) == true && (
+        ((p.role == 'ADMIN' || p.get('adminAccess', false) == true) &&
+         inc.diff(ex).affectedKeys().hasOnly([
+           'status', 'currentLocationText', 'physicalLabelAttached', 'pickupDeadlineAtMs',
+           'assignedCourierName', 'notes', 'updatedAt'
+         ])) ||
+        (!(ex.status in ['DELIVERED', 'RETURNED_TO_SENDER']) && (
+          ((p.role == 'SORTING_WORKER' || p.get('canSort', false) == true) &&
+           inc.status in ['ACCEPTED', 'RECEIVED_AT_SORTING', 'SORTING', 'DISPATCHED_TO_HUB', 'RECEIVED_AT_HUB', 'ASSIGNED_TO_COURIER', 'RETURNED_TO_SENDER'] &&
+           inc.diff(ex).affectedKeys().hasOnly([
+             'status', 'currentLocationText', 'physicalLabelAttached', 'assignedCourierName', 'updatedAt'
+           ])) ||
+          ((p.role == 'COURIER' || p.get('canDeliver', false) == true) &&
+           inc.status in ['OUT_FOR_DELIVERY', 'DELIVERED', 'FAILED_DELIVERY', 'RETURNED_TO_SENDER'] &&
+           inc.diff(ex).affectedKeys().hasOnly([
+             'status', 'currentLocationText', 'pickupDeadlineAtMs', 'updatedAt'
+           ]))
+        ))
+      );
     }
 
     function isValidUserProfile(data, userId) {
@@ -32,6 +76,10 @@ service cloud.firestore {
              data.email is string && data.email.size() >= 3 && data.email.size() <= 180 &&
              (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
              data.role is string && data.role in ['CUSTOMER', 'SORTING_WORKER', 'COURIER', 'ADMIN'] &&
+             (!('canSort' in data) || data.canSort is bool) &&
+             (!('canDeliver' in data) || data.canDeliver is bool) &&
+             (!('adminAccess' in data) || data.adminAccess is bool) &&
+             (!('accountActive' in data) || data.accountActive is bool) &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
@@ -92,6 +140,7 @@ service cloud.firestore {
              data.currentLocationText is string && data.currentLocationText.size() >= 1 && data.currentLocationText.size() <= 180 &&
              (!('destinationCode' in data) || (data.destinationCode is string && data.destinationCode.size() <= 32)) &&
              (!('regionCode' in data) || (data.regionCode is string && data.regionCode.size() <= 16)) &&
+             (!('assignedCourierName' in data) || (data.assignedCourierName is string && data.assignedCourierName.size() <= 120)) &&
              (!('notes' in data) || (data.notes is string && data.notes.size() <= 300)) &&
              (!('referenceNumber' in data) || (data.referenceNumber is string && data.referenceNumber.size() <= 80)) &&
              data.maskRecipientPhone is bool &&
@@ -114,11 +163,21 @@ service cloud.firestore {
       allow list: if isAdmin();
 
       allow create: if isValidId(userId) &&
-                       isOwner(userId) &&
+                       (isOwner(userId) || isAdmin()) &&
                        incoming().keys().hasAll(['userId', 'fullName', 'email', 'role', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'fullName', 'email', 'phone', 'role', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'fullName', 'email', 'phone', 'role',
+                         'canSort', 'canDeliver', 'adminAccess', 'accountActive',
+                         'createdAt', 'updatedAt'
+                       ]) &&
                        isValidUserProfile(incoming(), userId) &&
-                       (incoming().role == 'CUSTOMER' || isAdmin());
+                       (
+                         (incoming().role == 'CUSTOMER' &&
+                          incoming().get('canSort', false) == false &&
+                          incoming().get('canDeliver', false) == false &&
+                          incoming().get('adminAccess', false) == false) ||
+                         isAdmin()
+                       );
 
       allow update: if isValidId(userId) &&
                        isValidUserProfile(incoming(), userId) &&
@@ -127,9 +186,15 @@ service cloud.firestore {
                        (
                          (isOwner(userId) &&
                           incoming().role == existing().role &&
+                          incoming().get('canSort', false) == existing().get('canSort', false) &&
+                          incoming().get('canDeliver', false) == existing().get('canDeliver', false) &&
+                          incoming().get('adminAccess', false) == existing().get('adminAccess', false) &&
+                          incoming().get('accountActive', true) == existing().get('accountActive', true) &&
                           incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phone', 'updatedAt'])) ||
                          (isAdmin() &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phone', 'role', 'updatedAt']))
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'fullName', 'phone', 'role', 'canSort', 'canDeliver', 'adminAccess', 'accountActive', 'updatedAt'
+                          ]))
                        );
 
       allow delete: if isValidId(userId) && isAdmin();
@@ -157,8 +222,8 @@ service cloud.firestore {
     }
 
     match /shipments/{shipmentId} {
-      allow get: if isValidId(shipmentId) && (isShipmentParticipant(existing()) || isAdmin());
-      allow list: if isAdmin() || isShipmentParticipant(existing());
+      allow get: if isValidId(shipmentId) && (isStaff() || isShipmentParticipant(existing()));
+      allow list: if isStaff() || isShipmentParticipant(existing());
 
       allow create: if isValidId(shipmentId) &&
                        isSignedIn() &&
@@ -178,7 +243,7 @@ service cloud.firestore {
                          'recipientName', 'recipientStreet', 'recipientZip', 'recipientCity', 'recipientPhone', 'recipientEmail',
                          'shipmentType', 'deliveryMethod', 'parcelSize', 'weightKg', 'fragile', 'codAmountPln', 'pricePln',
                          'labelFormat', 'digitalCode', 'physicalLabelAttached', 'status', 'currentLocationText',
-                         'destinationCode', 'regionCode', 'notes', 'referenceNumber', 'maskRecipientPhone',
+                         'destinationCode', 'regionCode', 'assignedCourierName', 'notes', 'referenceNumber', 'maskRecipientPhone',
                          'pickupDeadlineAtMs', 'createdAt', 'updatedAt'
                        ]) &&
                        isValidSharedShipment(incoming(), shipmentId);
@@ -186,16 +251,25 @@ service cloud.firestore {
       allow update: if isValidId(shipmentId) &&
                        isSignedIn() &&
                        isValidSharedShipment(incoming(), shipmentId) &&
-                       (isAdmin() || !(existing().status in ['DELIVERED', 'RETURNED_TO_SENDER'])) &&
-                       (existing().senderUid == request.auth.uid || isAdmin()) &&
                        incoming().senderUid == existing().senderUid &&
                        incoming().senderAccountEmail == existing().senderAccountEmail &&
                        incoming().trackingNumber == existing().trackingNumber &&
                        incoming().recipientEmail == existing().recipientEmail &&
                        incoming().createdAt == existing().createdAt &&
-                       incoming().diff(existing()).affectedKeys().hasOnly([
-                         'status', 'currentLocationText', 'physicalLabelAttached', 'pickupDeadlineAtMs', 'updatedAt'
-                       ]);
+                       (
+                         (isBootstrapAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'status', 'currentLocationText', 'physicalLabelAttached', 'pickupDeadlineAtMs',
+                            'assignedCourierName', 'notes', 'updatedAt'
+                          ])) ||
+                         (hasActiveProfile() &&
+                          checkStaffShipmentUpdate(callerData(), incoming(), existing())) ||
+                         (existing().senderUid == request.auth.uid &&
+                          !(existing().status in ['DELIVERED', 'RETURNED_TO_SENDER']) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'status', 'currentLocationText', 'physicalLabelAttached', 'pickupDeadlineAtMs', 'updatedAt'
+                          ]))
+                       );
 
       allow delete: if isValidId(shipmentId) && isSignedIn() && (existing().senderUid == request.auth.uid || isAdmin());
     }

@@ -87,6 +87,10 @@ data class CloudUserProfile(
   val email: String = "",
   val phone: String = "",
   val role: String = UserRole.CUSTOMER.name,
+  val canSort: Boolean = false,
+  val canDeliver: Boolean = false,
+  val adminAccess: Boolean = false,
+  val accountActive: Boolean = true,
   @ServerTimestamp val createdAt: Timestamp? = null,
   @ServerTimestamp val updatedAt: Timestamp? = null,
 )
@@ -124,6 +128,7 @@ data class CloudSharedShipment(
   val currentLocationText: String = "",
   val destinationCode: String = "",
   val regionCode: String = "",
+  val assignedCourierName: String = "",
   val notes: String = "",
   val referenceNumber: String = "",
   val maskRecipientPhone: Boolean = true,
@@ -155,18 +160,18 @@ class FirestoreSyncRepository(private val db: FirebaseFirestore) {
             ?: CloudUserProfile(userId = uid, fullName = user.displayName.orEmpty(), email = user.email.orEmpty())
         Result.success(existing)
       } else {
-        val role =
-          if (user.isEmailVerified && user.email.equals("polsatsejmwojtaszko1@gmail.com", ignoreCase = true)) {
-            UserRole.ADMIN.name
-          } else {
-            UserRole.CUSTOMER.name
-          }
+        val isBootstrap = user.isEmailVerified && user.email.equals("polsatsejmwojtaszko1@gmail.com", ignoreCase = true)
+        val role = if (isBootstrap) UserRole.ADMIN.name else UserRole.CUSTOMER.name
         val payload =
           mapOf(
             "userId" to uid,
             "fullName" to (user.displayName?.take(120)?.ifBlank { "Użytkownik Zipp" } ?: "Użytkownik Zipp"),
             "email" to (user.email?.take(180) ?: ""),
             "role" to role,
+            "canSort" to isBootstrap,
+            "canDeliver" to isBootstrap,
+            "adminAccess" to isBootstrap,
+            "accountActive" to true,
             "createdAt" to FieldValue.serverTimestamp(),
             "updatedAt" to FieldValue.serverTimestamp(),
           ).filterValues { it != null }
@@ -177,6 +182,10 @@ class FirestoreSyncRepository(private val db: FirebaseFirestore) {
             fullName = payload["fullName"] as String,
             email = payload["email"] as String,
             role = role,
+            canSort = isBootstrap,
+            canDeliver = isBootstrap,
+            adminAccess = isBootstrap,
+            accountActive = true,
           )
         )
       }
@@ -246,6 +255,77 @@ class FirestoreSyncRepository(private val db: FirebaseFirestore) {
     }
   }
 
+  fun observeAllShipmentsForStaff(uid: String): Flow<List<CloudSharedShipment>> {
+    if (uid.isBlank()) return flowOf(emptyList())
+    return observeQuery(
+      query = db.collection("shipments"),
+      path = "shipments",
+      uid = uid,
+    )
+  }
+
+  fun observeAllUsersForAdmin(uid: String): Flow<List<CloudUserProfile>> = flow {
+    if (uid.isBlank()) {
+      emit(emptyList())
+      return@flow
+    }
+    emitAll(
+      db.collection("users")
+        .snapshots()
+        .map { snap ->
+          snap.toObjects(CloudUserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+        }
+        .catch { error ->
+          val firestoreError =
+            generateSequence(error) { it.cause }
+              .filterIsInstance<FirebaseFirestoreException>()
+              .firstOrNull()
+          if (firestoreError == null && error is CancellationException) throw error
+          val ex = firestoreError ?: (error as? Exception)
+          if (ex != null && Firebase.auth.currentUser?.uid == uid) {
+            handleFirestoreError(ex, OperationType.LIST, "users")
+          }
+          emit(emptyList())
+        }
+    )
+  }
+
+  suspend fun updateCloudUserPermissions(
+    targetUid: String,
+    canSort: Boolean,
+    canDeliver: Boolean,
+    adminAccess: Boolean,
+    accountActive: Boolean,
+  ): Result<Unit> {
+    val path = "users/$targetUid"
+    return try {
+      requireUser()
+      val effectiveRole =
+        when {
+          adminAccess -> UserRole.ADMIN.name
+          canSort -> UserRole.SORTING_WORKER.name
+          canDeliver -> UserRole.COURIER.name
+          else -> UserRole.CUSTOMER.name
+        }
+      db.collection("users").document(targetUid).update(
+        mapOf(
+          "role" to effectiveRole,
+          "canSort" to canSort,
+          "canDeliver" to canDeliver,
+          "adminAccess" to adminAccess,
+          "accountActive" to accountActive,
+          "updatedAt" to FieldValue.serverTimestamp(),
+        )
+      ).await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.UPDATE, path)
+      Result.failure(e)
+    }
+  }
+
   suspend fun syncSharedShipment(shipment: ShipmentEntity): Result<Unit> {
     var docPath = "shipments/${shipment.trackingNumber}"
     return try {
@@ -261,6 +341,7 @@ class FirestoreSyncRepository(private val db: FirebaseFirestore) {
             "status" to shipment.status,
             "currentLocationText" to shipment.currentLocationText.ifBlank { shipment.senderCity }.take(180),
             "physicalLabelAttached" to shipment.physicalLabelAttached,
+            "assignedCourierName" to shipment.assignedCourierName?.take(120),
             "pickupDeadlineAtMs" to shipment.pickupDeadlineAt?.takeIf { it > 0L },
             "updatedAt" to FieldValue.serverTimestamp(),
           ).filterValues { it != null }
@@ -297,6 +378,7 @@ class FirestoreSyncRepository(private val db: FirebaseFirestore) {
             "currentLocationText" to shipment.currentLocationText.ifBlank { shipment.senderCity }.take(180),
             "destinationCode" to shipment.destinationCode.take(32),
             "regionCode" to shipment.regionCode.take(16),
+            "assignedCourierName" to shipment.assignedCourierName?.take(120),
             "notes" to shipment.notes.take(300),
             "referenceNumber" to shipment.referenceNumber.take(80),
             "maskRecipientPhone" to shipment.maskRecipientPhone,

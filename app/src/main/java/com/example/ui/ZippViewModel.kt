@@ -2,6 +2,7 @@ package com.example.ui
 
 import android.app.Application
 import android.content.Context
+import android.content.Intent
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.BuildConfig
@@ -12,6 +13,7 @@ import com.example.data.local.ShipmentEntity
 import com.example.data.local.StatusHistoryEntity
 import com.example.data.local.UserEntity
 import com.example.data.local.ZippDatabase
+import com.example.data.model.ShipmentStatus
 import com.example.data.model.UserRole
 import com.example.data.repository.CreateShipmentInput
 import com.example.data.repository.ZippRepository
@@ -20,6 +22,7 @@ import com.example.util.BarcodeBitmapCache
 import com.example.util.PdfLabelGenerator
 import com.example.util.RemoteAppUpdate
 import com.example.util.UpdateCheckState
+import com.example.util.ZippFormatters
 import com.example.util.ZippNotificationHelper
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseUser
@@ -118,6 +121,12 @@ class ZippViewModel @JvmOverloads constructor(
   val customGithubRepo: StateFlow<String> =
     prefs.githubRepo.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
 
+  val themeMode: StateFlow<Int> =
+    prefs.themeMode.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+  private val _resendTemplate = MutableStateFlow<ShipmentEntity?>(null)
+  val resendTemplate: StateFlow<ShipmentEntity?> = _resendTemplate.asStateFlow()
+
   private val _updateState = MutableStateFlow<UpdateCheckState>(UpdateCheckState.Idle)
   val updateState: StateFlow<UpdateCheckState> = _updateState.asStateFlow()
 
@@ -163,12 +172,19 @@ class ZippViewModel @JvmOverloads constructor(
     _isCloudSynced.value = true
     viewModelScope.launch {
       val cloudProfile = cloudRepo.ensureUserProfile(firebaseUser).getOrNull()
+      val parsedRole =
+        cloudProfile?.role?.let { raw -> enumValues<UserRole>().firstOrNull { it.name == raw } }
+          ?: UserRole.CUSTOMER
       val local =
         repository.upsertGoogleUser(
           fullName = cloudProfile?.fullName?.ifBlank { firebaseUser.displayName.orEmpty() }
             ?: firebaseUser.displayName.orEmpty(),
           email = firebaseUser.email.orEmpty(),
-          cloudRole = UserRole.CUSTOMER,
+          cloudRole = parsedRole,
+          canSort = cloudProfile?.canSort ?: false,
+          canDeliver = cloudProfile?.canDeliver ?: false,
+          isAdminFlag = cloudProfile?.adminAccess ?: false,
+          accountActive = cloudProfile?.accountActive ?: true,
         )
       _currentUser.value = local
       cloudSyncJob?.cancel()
@@ -271,6 +287,41 @@ class ZippViewModel @JvmOverloads constructor(
 
   fun setMonoLabelLogo(mono: Boolean) {
     viewModelScope.launch { prefs.setMonoLabelLogo(mono) }
+  }
+
+  fun setThemeMode(mode: Int) {
+    viewModelScope.launch { prefs.setThemeMode(mode) }
+  }
+
+  fun startResend(shipment: ShipmentEntity) {
+    _lastCreatedShipment.value = null
+    _resendTemplate.value = shipment
+    _currentDest.value = AppDestination.CREATE
+  }
+
+  fun consumeResendTemplate() {
+    _resendTemplate.value = null
+  }
+
+  fun copyText(context: Context, label: String, value: String, toast: String) {
+    ZippFormatters.copyToClipboard(context, label, value)
+    _toastMessage.value = toast
+  }
+
+  fun shareShipmentSummary(context: Context, shipment: ShipmentEntity) {
+    val st = runCatching { ShipmentStatus.valueOf(shipment.status) }.getOrDefault(ShipmentStatus.CREATED)
+    val summary = ZippFormatters.buildTrackingShareText(shipment, st)
+    val intent =
+      Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, "Przesyłka Zipp ${shipment.trackingNumber}")
+        putExtra(Intent.EXTRA_TEXT, summary)
+      }
+    runCatching {
+      context.startActivity(Intent.createChooser(intent, "Udostępnij status przesyłki"))
+    }.onFailure {
+      _toastMessage.value = "Brak aplikacji do udostępniania tekstu."
+    }
   }
 
   fun markAllNotificationsRead() {

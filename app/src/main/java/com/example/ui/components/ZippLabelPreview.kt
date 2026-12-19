@@ -48,8 +48,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalContext
 import com.example.ui.theme.BarlowCondensed
 import com.example.ui.theme.RobotoMono
 import com.example.ui.theme.SpaceGrotesk
@@ -388,7 +387,7 @@ fun DigitalCodeBadgeCard(
   onCopied: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
-  val clipboard = LocalClipboardManager.current
+  val context = LocalContext.current
   val displayCode =
     if (digitalCode.isNotBlank()) ZippFormatters.groupDigitalCode(digitalCode)
     else ZippFormatters.groupDigitalCode(trackingNumber.takeLast(9))
@@ -507,7 +506,7 @@ fun DigitalCodeBadgeCard(
 
       Button(
         onClick = {
-          clipboard.setText(AnnotatedString(copyValue))
+          ZippFormatters.copyToClipboard(context, "Kod Zipp", copyValue)
           onCopied()
         },
         colors = ButtonDefaults.buttonColors(containerColor = ZippOrange),

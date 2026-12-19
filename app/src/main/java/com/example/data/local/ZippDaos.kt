@@ -24,13 +24,13 @@ interface UserDao {
   @Query("SELECT * FROM users WHERE id = :id LIMIT 1")
   suspend fun findById(id: Long): UserEntity?
 
-  @Query("SELECT COUNT(*) FROM users WHERE role = 'ADMIN'")
+  @Query("SELECT COUNT(*) FROM users WHERE (role = 'ADMIN' OR isAdmin = 1) AND isActive = 1")
   suspend fun countAdmins(): Int
 
-  @Query("SELECT COUNT(*) FROM users WHERE role = 'ADMIN'")
+  @Query("SELECT COUNT(*) FROM users WHERE (role = 'ADMIN' OR isAdmin = 1) AND isActive = 1")
   fun observeAdminCount(): Flow<Int>
 
-  @Query("SELECT * FROM users WHERE role = 'COURIER' AND isActive = 1 ORDER BY fullName ASC")
+  @Query("SELECT * FROM users WHERE (role = 'COURIER' OR canDeliver = 1 OR isAdmin = 1) AND isActive = 1 ORDER BY fullName ASC")
   fun observeActiveCouriers(): Flow<List<UserEntity>>
 
   @Insert(onConflict = OnConflictStrategy.ABORT)

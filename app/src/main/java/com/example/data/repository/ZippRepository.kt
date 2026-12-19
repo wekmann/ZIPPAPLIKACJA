@@ -31,6 +31,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
+sealed class StaffLoginOutcome {
+  data class Authenticated(val user: UserEntity) : StaffLoginOutcome()
+  data class NeedsInitialPasswordSetup(val user: UserEntity) : StaffLoginOutcome()
+}
+
 data class CreateShipmentInput(
   val shipmentType: ShipmentType,
   val deliveryMethod: DeliveryMethod,
@@ -101,19 +106,47 @@ class ZippRepository(
     user
   }
 
+  suspend fun getActiveStaffUser(): UserEntity? = withContext(Dispatchers.IO) {
+    val id = sessionPrefs.activeStaffUserId.first() ?: return@withContext null
+    val user = db.userDao().findById(id)
+    if (user == null || !user.isActive || !user.hasStaffPortalAccess) {
+      sessionPrefs.setActiveStaffUserId(null)
+      return@withContext null
+    }
+    user
+  }
+
+  suspend fun staffLogout() = withContext(Dispatchers.IO) {
+    val user = getActiveStaffUser()
+    if (user != null) {
+      logAudit(user, "WYLOGOWANIE_PANELU", user.username.ifBlank { user.email }, "Wylogowano z panelu pracownika")
+    }
+    sessionPrefs.setActiveStaffUserId(null)
+  }
+
   suspend fun upsertGoogleUser(
     fullName: String,
     email: String,
     cloudRole: UserRole,
+    canSort: Boolean = false,
+    canDeliver: Boolean = false,
+    isAdminFlag: Boolean = false,
+    accountActive: Boolean = true,
   ): UserEntity = withContext(Dispatchers.IO) {
     val cleanEmail = email.trim().lowercase()
+    val effectiveAdmin = isAdminFlag || cloudRole == UserRole.ADMIN
+    val effectiveSort = canSort || effectiveAdmin || cloudRole == UserRole.SORTING_WORKER
+    val effectiveDeliver = canDeliver || effectiveAdmin || cloudRole == UserRole.COURIER
     val existing = db.userDao().findByEmail(cleanEmail)
     if (existing != null) {
       val updated =
         existing.copy(
           fullName = fullName.ifBlank { existing.fullName },
-          role = if (cloudRole == UserRole.ADMIN) UserRole.ADMIN.name else existing.role,
-          isActive = true,
+          role = if (effectiveAdmin) UserRole.ADMIN.name else if (cloudRole != UserRole.CUSTOMER) cloudRole.name else existing.role,
+          canSort = existing.canSort || effectiveSort,
+          canDeliver = existing.canDeliver || effectiveDeliver,
+          isAdmin = existing.isAdmin || effectiveAdmin,
+          isActive = accountActive,
         )
       db.userDao().update(updated)
       sessionPrefs.setCurrentUserId(updated.id)
@@ -131,7 +164,10 @@ class ZippRepository(
         assignedHubId = null,
         passwordHash = hash,
         passwordSalt = salt,
-        isActive = true,
+        isActive = accountActive,
+        canSort = effectiveSort,
+        canDeliver = effectiveDeliver,
+        isAdmin = effectiveAdmin,
       )
     val id = db.userDao().insert(entity)
     val saved = entity.copy(id = id)
@@ -265,6 +301,261 @@ class ZippRepository(
     return Result.success(user)
   }
 
+  suspend fun bootstrapPortalAdmin(
+    fullName: String,
+    loginInput: String,
+    password: String,
+  ): Result<UserEntity> = withContext(Dispatchers.IO) {
+    if (sessionPrefs.portalAdminPasswordClaimed.first()) {
+      return@withContext Result.failure(SecurityException("Hasło Administratora zostało już ustawione. Zaloguj się hasłem."))
+    }
+    val cleanPassword = password
+    if (cleanPassword.length < 8) {
+      return@withContext Result.failure(IllegalArgumentException("Hasło Administratora musi mieć co najmniej 8 znaków."))
+    }
+    val cleanName = fullName.trim().ifBlank { "Administrator Zipp" }
+    val rawLogin = loginInput.trim().ifBlank { "admin" }.lowercase()
+    val cleanUsername = if (rawLogin.contains('@')) rawLogin.substringBefore('@') else rawLogin
+    val cleanEmail = if (rawLogin.contains('@')) rawLogin else "$cleanUsername@admin.zipp.local"
+
+    val salt = PasswordHasher.generateSalt()
+    val hash = PasswordHasher.hash(cleanPassword.toCharArray(), salt)
+    val existing = db.userDao().findByUsernameOrEmail(rawLogin) ?: db.userDao().findByUsername("admin")
+    val saved =
+      if (existing != null) {
+        val updated =
+          existing.copy(
+            fullName = cleanName,
+            username = cleanUsername,
+            role = UserRole.ADMIN.name,
+            canSort = true,
+            canDeliver = true,
+            isAdmin = true,
+            mustSetPassword = false,
+            isActive = true,
+            passwordHash = hash,
+            passwordSalt = salt,
+          )
+        db.userDao().update(updated)
+        updated
+      } else {
+        val entity =
+          UserEntity(
+            fullName = cleanName,
+            username = cleanUsername,
+            email = cleanEmail,
+            phone = "",
+            role = UserRole.ADMIN.name,
+            passwordHash = hash,
+            passwordSalt = salt,
+            isActive = true,
+            canSort = true,
+            canDeliver = true,
+            isAdmin = true,
+            mustSetPassword = false,
+          )
+        val id = db.userDao().insert(entity)
+        entity.copy(id = id)
+      }
+    sessionPrefs.setPortalAdminPasswordClaimed(true)
+    sessionPrefs.setActiveStaffUserId(saved.id)
+    logAudit(saved, "AKTYWACJA_ADMINA", saved.username.ifBlank { saved.email }, "Ustawiono pierwsze hasło Administratora")
+    Result.success(saved)
+  }
+
+  suspend fun staffLogin(loginInput: String, password: String): Result<StaffLoginOutcome> = withContext(Dispatchers.IO) {
+    val cleanLogin = loginInput.trim()
+    if (cleanLogin.isBlank()) {
+      return@withContext Result.failure(IllegalArgumentException("Wprowadź login lub adres e-mail."))
+    }
+    val user =
+      db.userDao().findByUsernameOrEmail(cleanLogin)
+        ?: return@withContext Result.failure(IllegalArgumentException("Nie znaleziono konta pracownika lub administratora."))
+    if (!user.isActive) {
+      return@withContext Result.failure(IllegalStateException("To konto zostało dezaktywowane przez administratora."))
+    }
+    if (!user.hasStaffPortalAccess) {
+      return@withContext Result.failure(SecurityException("To konto klienta nie ma dostępu do panelu pracownika."))
+    }
+    if (user.mustSetPassword) {
+      return@withContext Result.success(StaffLoginOutcome.NeedsInitialPasswordSetup(user))
+    }
+    if (password.isBlank()) {
+      return@withContext Result.failure(IllegalArgumentException("Wprowadź hasło."))
+    }
+    val ok = PasswordHasher.verify(password.toCharArray(), user.passwordSalt, user.passwordHash)
+    if (!ok) {
+      return@withContext Result.failure(IllegalArgumentException("Nieprawidłowe hasło."))
+    }
+    sessionPrefs.setActiveStaffUserId(user.id)
+    logAudit(user, "LOGOWANIE_PANELU", user.username.ifBlank { user.email }, "Zalogowano do Strefy Pracownika")
+    Result.success(StaffLoginOutcome.Authenticated(user))
+  }
+
+  suspend fun completeFirstStaffPasswordSetup(userId: Long, newPassword: String): Result<UserEntity> =
+    withContext(Dispatchers.IO) {
+      if (newPassword.length < 8) {
+        return@withContext Result.failure(IllegalArgumentException("Nowe hasło musi mieć co najmniej 8 znaków."))
+      }
+      val user =
+        db.userDao().findById(userId)
+          ?: return@withContext Result.failure(IllegalArgumentException("Nie znaleziono konta."))
+      if (!user.isActive || !user.hasStaffPortalAccess) {
+        return@withContext Result.failure(SecurityException("Konto nie ma uprawnień do panelu pracownika."))
+      }
+      val salt = PasswordHasher.generateSalt()
+      val hash = PasswordHasher.hash(newPassword.toCharArray(), salt)
+      val updated = user.copy(passwordHash = hash, passwordSalt = salt, mustSetPassword = false)
+      db.userDao().update(updated)
+      sessionPrefs.setActiveStaffUserId(updated.id)
+      logAudit(updated, "USTAWIENIE_HASLA", updated.username.ifBlank { updated.email }, "Ustawiono hasło przy pierwszym logowaniu")
+      Result.success(updated)
+    }
+
+  suspend fun createStaffAccount(
+    admin: UserEntity,
+    fullName: String,
+    username: String,
+    email: String,
+    phone: String,
+    initialPassword: String,
+    canSort: Boolean,
+    canDeliver: Boolean,
+    makeAdmin: Boolean,
+    assignedHubId: Long? = null,
+  ): Result<UserEntity> = withContext(Dispatchers.IO) {
+    if (!admin.hasAdminAccess) {
+      return@withContext Result.failure(SecurityException("Tylko Administrator może tworzyć konta pracowników."))
+    }
+    val cleanName = fullName.trim()
+    val cleanUsername = username.trim().lowercase()
+    val cleanEmail =
+      email.trim().lowercase().ifBlank {
+        if (cleanUsername.isNotBlank()) "$cleanUsername@pracownik.zipp.local" else ""
+      }
+    if (cleanName.length < 2) {
+      return@withContext Result.failure(IllegalArgumentException("Podaj imię i nazwisko pracownika."))
+    }
+    if (cleanUsername.isBlank() && cleanEmail.isBlank()) {
+      return@withContext Result.failure(IllegalArgumentException("Podaj login (np. jan.kurier) lub adres e-mail."))
+    }
+    if (cleanEmail.isBlank() || !ZippFormatters.isValidEmail(cleanEmail)) {
+      return@withContext Result.failure(IllegalArgumentException("Podaj poprawny login (bez spacji) lub e-mail."))
+    }
+    if (!canSort && !canDeliver && !makeAdmin) {
+      return@withContext Result.failure(IllegalArgumentException("Wybierz co najmniej jedną rolę: Sortownia, Kurier lub Administrator."))
+    }
+    if (initialPassword.isNotBlank() && initialPassword.length < 8) {
+      return@withContext Result.failure(IllegalArgumentException("Hasło początkowe musi mieć min. 8 znaków (albo zostaw puste na 1. logowanie)."))
+    }
+    if (db.userDao().findByEmail(cleanEmail) != null) {
+      return@withContext Result.failure(IllegalArgumentException("Konto z tym adresem e-mail już istnieje."))
+    }
+    if (cleanUsername.isNotBlank() && db.userDao().findByUsername(cleanUsername) != null) {
+      return@withContext Result.failure(IllegalArgumentException("Konto z tym loginem już istnieje."))
+    }
+
+    val effectiveSort = canSort || makeAdmin
+    val effectiveDeliver = canDeliver || makeAdmin
+    val primaryRole =
+      when {
+        makeAdmin -> UserRole.ADMIN
+        effectiveSort -> UserRole.SORTING_WORKER
+        else -> UserRole.COURIER
+      }
+    val emptyInitialPass = initialPassword.isBlank()
+    val salt = PasswordHasher.generateSalt()
+    val rawSecret = if (emptyInitialPass) java.util.UUID.randomUUID().toString() else initialPassword
+    val hash = PasswordHasher.hash(rawSecret.toCharArray(), salt)
+
+    val entity =
+      UserEntity(
+        fullName = cleanName,
+        username = cleanUsername,
+        email = cleanEmail,
+        phone = phone.trim(),
+        role = primaryRole.name,
+        assignedHubId = assignedHubId,
+        passwordHash = hash,
+        passwordSalt = salt,
+        isActive = true,
+        canSort = effectiveSort,
+        canDeliver = effectiveDeliver,
+        isAdmin = makeAdmin,
+        mustSetPassword = emptyInitialPass,
+      )
+    val id = db.userDao().insert(entity)
+    val saved = entity.copy(id = id)
+    val rolesSummary = buildList {
+      if (effectiveSort) add("Sortownia")
+      if (effectiveDeliver) add("Kurier")
+      if (makeAdmin) add("Administrator")
+    }.joinToString(" + ")
+    logAudit(
+      actor = admin,
+      action = "UTWORZENIE_PRACOWNIKA",
+      targetRef = cleanUsername.ifBlank { cleanEmail },
+      details = "Role: $rolesSummary${if (emptyInitialPass) " (ustawi hasło przy 1. logowaniu)" else ""}",
+    )
+    Result.success(saved)
+  }
+
+  suspend fun updateStaffPermissions(
+    admin: UserEntity,
+    targetUserId: Long,
+    canSort: Boolean,
+    canDeliver: Boolean,
+    makeAdmin: Boolean,
+    isActive: Boolean,
+    hubId: Long?,
+    resetPasswordForFirstLogin: Boolean = false,
+  ): Result<UserEntity> = withContext(Dispatchers.IO) {
+    if (!admin.hasAdminAccess) {
+      return@withContext Result.failure(SecurityException("Brak uprawnień administratora."))
+    }
+    val target =
+      db.userDao().findById(targetUserId)
+        ?: return@withContext Result.failure(IllegalArgumentException("Nie znaleziono użytkownika."))
+    val removingLastAdmin =
+      target.hasAdminAccess && (!makeAdmin || !isActive) && db.userDao().countAdmins() <= 1
+    if (removingLastAdmin) {
+      return@withContext Result.failure(IllegalStateException("Nie można odebrać uprawnień jedynemu aktywnemu Administratorowi."))
+    }
+    val effectiveSort = canSort || makeAdmin
+    val effectiveDeliver = canDeliver || makeAdmin
+    val newPrimaryRole =
+      when {
+        makeAdmin -> UserRole.ADMIN
+        effectiveSort -> UserRole.SORTING_WORKER
+        effectiveDeliver -> UserRole.COURIER
+        else -> UserRole.CUSTOMER
+      }
+    val updated =
+      target.copy(
+        role = newPrimaryRole.name,
+        canSort = effectiveSort,
+        canDeliver = effectiveDeliver,
+        isAdmin = makeAdmin,
+        isActive = isActive,
+        assignedHubId = hubId,
+        mustSetPassword = if (resetPasswordForFirstLogin) true else target.mustSetPassword,
+      )
+    db.userDao().update(updated)
+    val summary = buildList {
+      if (effectiveSort) add("Sortownia")
+      if (effectiveDeliver) add("Kurier")
+      if (makeAdmin) add("Admin")
+      if (!effectiveSort && !effectiveDeliver && !makeAdmin) add("Klient")
+    }.joinToString(" + ")
+    logAudit(
+      actor = admin,
+      action = if (makeAdmin && !target.hasAdminAccess) "NADANIE_ADMINA" else "ZMIANA_UPRAWNIEN",
+      targetRef = target.username.ifBlank { target.email },
+      details = "Uprawnienia: $summary, aktywne: ${if (isActive) "tak" else "nie"}${if (resetPasswordForFirstLogin) ", reset hasła" else ""}",
+    )
+    Result.success(updated)
+  }
+
   suspend fun logout() {
     val user = getCurrentUser()
     if (user != null) {
@@ -280,19 +571,15 @@ class ZippRepository(
     isActive: Boolean,
     hubId: Long?,
   ): Result<Unit> {
-    if (admin.role != UserRole.ADMIN.name) {
-      return Result.failure(SecurityException("Brak uprawnień administratora."))
-    }
-    val target = db.userDao().findById(targetUserId)
-      ?: return Result.failure(IllegalArgumentException("Nie znaleziono użytkownika."))
-    db.userDao().update(target.copy(role = newRole.name, isActive = isActive, assignedHubId = hubId))
-    logAudit(
-      admin,
-      "ZMIANA_UPRAWNIEN",
-      target.email,
-      "Rola: ${newRole.labelPl}, aktywne: ${if (isActive) "tak" else "nie"}",
-    )
-    return Result.success(Unit)
+    return updateStaffPermissions(
+      admin = admin,
+      targetUserId = targetUserId,
+      canSort = newRole == UserRole.SORTING_WORKER || newRole == UserRole.ADMIN,
+      canDeliver = newRole == UserRole.COURIER || newRole == UserRole.ADMIN,
+      makeAdmin = newRole == UserRole.ADMIN,
+      isActive = isActive,
+      hubId = hubId,
+    ).map { }
   }
 
   suspend fun createHub(
@@ -303,7 +590,7 @@ class ZippRepository(
     address: String,
     regionCode: String,
   ): Result<HubEntity> {
-    if (admin.role != UserRole.ADMIN.name) {
+    if (!admin.hasAdminAccess) {
       return Result.failure(SecurityException("Brak uprawnień administratora."))
     }
     if (code.isBlank() || name.isBlank() || city.isBlank()) {
@@ -492,14 +779,17 @@ class ZippRepository(
     offlineMode: Boolean = false,
   ): Result<ShipmentEntity> {
     val role = runCatching { UserRole.valueOf(actor.role) }.getOrDefault(UserRole.CUSTOMER)
-    if (!role.isEmployee) {
+    if (!actor.hasStaffPortalAccess) {
       return Result.failure(SecurityException("Tylko pracownicy Zipp mogą zmieniać statusy przesyłek."))
     }
-    if (role == UserRole.SORTING_WORKER && newStatus !in ShipmentStatus.sortingAllowed) {
-      return Result.failure(SecurityException("Pracownik sortowni nie może ustawić statusu: ${newStatus.labelPl}."))
-    }
-    if (role == UserRole.COURIER && newStatus !in ShipmentStatus.courierAllowed) {
-      return Result.failure(SecurityException("Kurier nie może ustawić statusu: ${newStatus.labelPl}."))
+    if (!actor.hasAdminAccess) {
+      val allowedForWorker = buildSet {
+        if (actor.hasSortingAccess) addAll(ShipmentStatus.sortingAllowed)
+        if (actor.hasCourierAccess) addAll(ShipmentStatus.courierAllowed)
+      }
+      if (newStatus !in allowedForWorker) {
+        return Result.failure(SecurityException("Brak uprawnień do ustawienia statusu: ${newStatus.labelPl}."))
+      }
     }
 
     val clean = trackingOrId.filter { it.isDigit() }.ifEmpty { trackingOrId.trim() }
@@ -627,7 +917,7 @@ class ZippRepository(
     courier: UserEntity,
   ): Result<Unit> {
     val role = runCatching { UserRole.valueOf(adminOrSorter.role) }.getOrDefault(UserRole.CUSTOMER)
-    if (!role.canAccessSorting) {
+    if (!adminOrSorter.hasSortingAccess) {
       return Result.failure(SecurityException("Brak uprawnień do przypisywania kuriera."))
     }
     val existing = db.shipmentDao().findByTracking(trackingNumber)
@@ -651,7 +941,7 @@ class ZippRepository(
     trackingOrCode: String,
   ): Result<ShipmentEntity> {
     val role = runCatching { UserRole.valueOf(actor.role) }.getOrDefault(UserRole.CUSTOMER)
-    if (!role.isEmployee) {
+    if (!actor.hasStaffPortalAccess) {
       return Result.failure(SecurityException("Tylko pracownik Zipp może potwierdzić naklejenie etykiety fizycznej."))
     }
     val clean = trackingOrCode.filter { it.isDigit() }.ifEmpty { trackingOrCode.trim() }
@@ -698,7 +988,7 @@ class ZippRepository(
   }
 
   suspend fun deleteShipment(admin: UserEntity, trackingNumber: String): Result<Unit> {
-    if (admin.role != UserRole.ADMIN.name) {
+    if (!admin.hasAdminAccess) {
       return Result.failure(SecurityException("Tylko Administrator może usuwać przesyłki."))
     }
     val clean = trackingNumber.filter { it.isDigit() }.ifEmpty { trackingNumber.trim() }

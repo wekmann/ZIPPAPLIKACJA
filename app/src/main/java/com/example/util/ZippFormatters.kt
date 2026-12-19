@@ -1,7 +1,12 @@
 package com.example.util
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import com.example.data.local.ShipmentEntity
 import com.example.data.model.DeliveryMethod
 import com.example.data.model.ParcelSize
+import com.example.data.model.ShipmentStatus
 import com.example.data.model.ShipmentType
 import java.security.SecureRandom
 import java.text.DecimalFormat
@@ -38,6 +43,43 @@ object ZippFormatters {
   fun groupTracking(tracking: String): String {
     val clean = tracking.filter { it.isDigit() }
     return if (clean.isEmpty()) tracking else clean.chunked(4).joinToString(" ")
+  }
+
+  /** Auto-formats up to 5 digits into Polish XX-XXX postal code while typing. */
+  fun formatPostalInput(raw: String): String {
+    val digits = raw.filter { it.isDigit() }.take(5)
+    return if (digits.length > 2) "${digits.take(2)}-${digits.drop(2)}" else digits
+  }
+
+  fun isIncomingFor(shipment: ShipmentEntity, userEmail: String?): Boolean {
+    val clean = userEmail?.trim().orEmpty()
+    if (clean.isBlank()) return false
+    return shipment.recipientEmail.equals(clean, ignoreCase = true) &&
+      !shipment.senderEmail.equals(clean, ignoreCase = true)
+  }
+
+  fun buildTrackingShareText(shipment: ShipmentEntity, status: ShipmentStatus): String {
+    val lines = buildList {
+      add("Przesyłka Zipp nr ${groupTracking(shipment.trackingNumber)}")
+      add("Status: ${status.labelPl}")
+      add("Trasa: ${shipment.senderCity} → ${shipment.recipientCity}")
+      if (shipment.currentLocationText.isNotBlank()) {
+        add("Lokalizacja: ${shipment.currentLocationText}")
+      }
+      if (shipment.digitalCode.isNotBlank()) {
+        add("Kod na paczkę: ${groupDigitalCode(shipment.digitalCode)}")
+      }
+      val deadline = shipment.pickupDeadlineAt
+      if (status == ShipmentStatus.DELIVERED && deadline != null) {
+        add("Odbiór w automacie: ${formatPickupCountdown(deadline)} (do ${formatDateTime(deadline)})")
+      }
+    }
+    return lines.joinToString("\n")
+  }
+
+  fun copyToClipboard(context: Context, label: String, text: String) {
+    val mgr = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+    mgr.setPrimaryClip(ClipData.newPlainText(label, text))
   }
 
   fun regionCode(zip: String): String {

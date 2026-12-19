@@ -30,6 +30,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,12 +39,14 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -56,6 +60,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -103,6 +108,9 @@ private val STEP_TITLES = listOf(
 @Composable
 fun CreateShipmentScreen(
   currentUser: UserEntity?,
+  savedShipments: List<ShipmentEntity> = emptyList(),
+  resendTemplate: ShipmentEntity? = null,
+  onConsumeResendTemplate: () -> Unit = {},
   busy: Boolean,
   lastCreated: ShipmentEntity?,
   monoLogo: Boolean,
@@ -152,6 +160,49 @@ fun CreateShipmentScreen(
   var cardNetwork by remember { mutableStateOf("Visa") }
   var cardLastFour by remember { mutableStateOf("") }
   var pscPin by remember { mutableStateOf("") }
+
+  LaunchedEffect(resendTemplate) {
+    val t = resendTemplate ?: return@LaunchedEffect
+    shipmentType = runCatching { ShipmentType.valueOf(t.shipmentType) }.getOrDefault(ShipmentType.PARCEL)
+    deliveryMethod = runCatching { DeliveryMethod.valueOf(t.deliveryMethod) }.getOrDefault(DeliveryMethod.COURIER_STANDARD)
+    parcelSize = runCatching { ParcelSize.valueOf(t.parcelSize) }.getOrDefault(ParcelSize.B)
+    weightText = t.weightKg.toString()
+    fragile = t.fragile
+    codText = if (t.codAmountPln > 0.0) t.codAmountPln.toString() else "0"
+    notes = t.notes
+    maskPhone = t.maskRecipientPhone
+    labelFormat = runCatching { LabelFormat.valueOf(t.labelFormat) }.getOrDefault(LabelFormat.PRINTABLE_PDF)
+    senderName = t.senderName
+    senderStreet = t.senderStreet
+    senderZip = t.senderZip
+    senderCity = t.senderCity
+    senderPhone = t.senderPhone
+    senderEmail = t.senderEmail
+    recipientName = t.recipientName
+    recipientStreet = t.recipientStreet
+    recipientZip = t.recipientZip
+    recipientCity = t.recipientCity
+    recipientPhone = t.recipientPhone
+    recipientEmail = t.recipientEmail
+    step = 5
+    validationError = null
+    onConsumeResendTemplate()
+  }
+
+  val recentSenders =
+    remember(savedShipments) {
+      savedShipments
+        .filter { it.senderStreet.isNotBlank() && it.senderZip.isNotBlank() }
+        .distinctBy { "${it.senderName.lowercase()}|${it.senderStreet.lowercase()}" }
+        .take(2)
+    }
+  val recentRecipients =
+    remember(savedShipments) {
+      savedShipments
+        .filter { it.recipientStreet.isNotBlank() && it.recipientZip.isNotBlank() }
+        .distinctBy { "${it.recipientName.lowercase()}|${it.recipientEmail.lowercase()}" }
+        .take(3)
+    }
 
   val weightVal = weightText.replace(',', '.').toDoubleOrNull() ?: 1.0
   val codVal = codText.replace(',', '.').toDoubleOrNull() ?: 0.0
@@ -382,22 +433,74 @@ fun CreateShipmentScreen(
               }
 
               1 -> {
+                if (recentSenders.isNotEmpty()) {
+                  LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(recentSenders, key = { it.trackingNumber }) { s ->
+                      AssistChip(
+                        onClick = {
+                          senderName = s.senderName
+                          senderStreet = s.senderStreet
+                          senderZip = s.senderZip
+                          senderCity = s.senderCity
+                          senderPhone = s.senderPhone
+                          if (s.senderEmail.isNotBlank()) senderEmail = s.senderEmail
+                          validationError = null
+                        },
+                        leadingIcon = { Icon(Icons.Outlined.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp), tint = ZippOrange) },
+                        label = { Text("Użyj: ${s.senderName} (${s.senderCity})", maxLines = 1) },
+                      )
+                    }
+                  }
+                }
                 OutlinedTextField(senderName, { senderName = it }, label = { Text("Imię i nazwisko / firma") }, modifier = Modifier.fillMaxWidth().testTag("sender_name"))
                 OutlinedTextField(senderStreet, { senderStreet = it }, label = { Text("Ulica i numer") }, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                  OutlinedTextField(senderZip, { senderZip = it }, label = { Text("Kod (XX-XXX)") }, modifier = Modifier.weight(0.4f))
-                  OutlinedTextField(senderCity, { senderCity = it }, label = { Text("Miasto") }, modifier = Modifier.weight(0.6f))
+                  OutlinedTextField(
+                    value = senderZip,
+                    onValueChange = { senderZip = ZippFormatters.formatPostalInput(it) },
+                    label = { Text("Kod (XX-XXX)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.weight(0.4f),
+                  )
+                  OutlinedTextField(senderCity, { senderCity = it }, label = { Text("Miasto") }, singleLine = true, modifier = Modifier.weight(0.6f))
                 }
                 OutlinedTextField(senderPhone, { senderPhone = it }, label = { Text("Telefon") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(senderEmail, { senderEmail = it }, label = { Text("E-mail") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth())
               }
 
               2 -> {
+                if (recentRecipients.isNotEmpty()) {
+                  LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(recentRecipients, key = { it.trackingNumber }) { r ->
+                      AssistChip(
+                        onClick = {
+                          recipientName = r.recipientName
+                          recipientStreet = r.recipientStreet
+                          recipientZip = r.recipientZip
+                          recipientCity = r.recipientCity
+                          recipientPhone = r.recipientPhone
+                          recipientEmail = r.recipientEmail
+                          validationError = null
+                        },
+                        leadingIcon = { Icon(Icons.Outlined.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp), tint = ZippOrange) },
+                        label = { Text("${r.recipientName} (${r.recipientCity})", maxLines = 1) },
+                      )
+                    }
+                  }
+                }
                 OutlinedTextField(recipientName, { recipientName = it }, label = { Text("Imię i nazwisko / firma") }, modifier = Modifier.fillMaxWidth().testTag("recipient_name"))
                 OutlinedTextField(recipientStreet, { recipientStreet = it }, label = { Text("Ulica i numer") }, modifier = Modifier.fillMaxWidth().testTag("recipient_street"))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                  OutlinedTextField(recipientZip, { recipientZip = it }, label = { Text("Kod (XX-XXX)") }, modifier = Modifier.weight(0.4f).testTag("recipient_zip"))
-                  OutlinedTextField(recipientCity, { recipientCity = it }, label = { Text("Miasto") }, modifier = Modifier.weight(0.6f).testTag("recipient_city"))
+                  OutlinedTextField(
+                    value = recipientZip,
+                    onValueChange = { recipientZip = ZippFormatters.formatPostalInput(it) },
+                    label = { Text("Kod (XX-XXX)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.weight(0.4f).testTag("recipient_zip"),
+                  )
+                  OutlinedTextField(recipientCity, { recipientCity = it }, label = { Text("Miasto") }, singleLine = true, modifier = Modifier.weight(0.6f).testTag("recipient_city"))
                 }
                 OutlinedTextField(recipientPhone, { recipientPhone = it }, label = { Text("Telefon") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth().testTag("recipient_phone"))
                 OutlinedTextField(recipientEmail, { recipientEmail = it }, label = { Text("E-mail") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth().testTag("recipient_email"))

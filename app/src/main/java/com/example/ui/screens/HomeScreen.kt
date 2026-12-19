@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.AddBox
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.LocalShipping
 import androidx.compose.material.icons.outlined.Notifications
@@ -44,6 +46,7 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -55,6 +58,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -93,7 +97,9 @@ import com.example.util.ZippFormatters
 fun HomeScreen(
   shipments: List<ShipmentEntity>,
   unreadNotifications: Int,
+  currentUserEmail: String? = null,
   onTrackSubmit: (String) -> Unit,
+  onCopyCode: (String) -> Unit = {},
   onGoTrack: () -> Unit,
   onGoCreate: () -> Unit,
   onGoAccount: () -> Unit,
@@ -126,7 +132,17 @@ fun HomeScreen(
         it.status != ShipmentStatus.DELIVERED.name && it.status != ShipmentStatus.RETURNED_TO_SENDER.name
       } ?: shipments.firstOrNull()
     }
-  val recent = remember(shipments) { shipments.take(3) }
+  var directionFilter by remember { mutableIntStateOf(0) } // 0=Wszystkie, 1=Odbierane, 2=Nadane
+  val recent =
+    remember(shipments, directionFilter, currentUserEmail) {
+      val filtered =
+        when (directionFilter) {
+          1 -> shipments.filter { ZippFormatters.isIncomingFor(it, currentUserEmail) }
+          2 -> shipments.filter { !ZippFormatters.isIncomingFor(it, currentUserEmail) }
+          else -> shipments
+        }
+      filtered.take(4)
+    }
 
   LazyColumn(
     state = listState,
@@ -277,6 +293,8 @@ fun HomeScreen(
         ZippEntrance(delayMs = 70) {
           ActiveSpotlightCard(
             shipment = spotlight,
+            isIncoming = ZippFormatters.isIncomingFor(spotlight, currentUserEmail),
+            onCopyCode = onCopyCode,
             onOpen = { onTrackSubmit(spotlight.trackingNumber) },
           )
         }
@@ -297,21 +315,39 @@ fun HomeScreen(
       }
     }
 
-    // Recent Shipments Section Header
+    // Recent Shipments Section Header + Direction Filter
     item(key = "recent_header") {
-      ZippEntrance(delayMs = 115) {
-        Row(
+      ZippEntrance(delayMs = 80) {
+        Column(
           modifier = Modifier.fillMaxWidth().widthIn(max = 840.dp),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
+          verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          Text("Ostatnie przesyłki", style = MaterialTheme.typography.titleLarge)
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text("Ostatnie przesyłki", style = MaterialTheme.typography.titleLarge)
+            if (shipments.isNotEmpty()) {
+              Text(
+                "${shipments.size} w bazie",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+          }
           if (shipments.isNotEmpty()) {
-            Text(
-              "${shipments.size} w bazie",
-              style = MaterialTheme.typography.labelMedium,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              val filters = listOf("Wszystkie", "Odbierane", "Nadane")
+              items(filters.size) { idx ->
+                FilterChip(
+                  selected = directionFilter == idx,
+                  onClick = { directionFilter = idx },
+                  label = { Text(filters[idx], maxLines = 1) },
+                  modifier = Modifier.testTag("home_filter_$idx"),
+                )
+              }
+            }
           }
         }
       }
@@ -392,16 +428,36 @@ fun HomeScreen(
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis,
                 )
+                val isIncoming = ZippFormatters.isIncomingFor(s, currentUserEmail)
+                val directionTag = if (isIncoming) "Odbierasz" else "Nadajesz"
                 val codeSuffix =
                   if (s.digitalCode.isNotBlank()) " · Kod: ${ZippFormatters.groupDigitalCode(s.digitalCode)}"
                   else ""
-                Text(
-                  "${s.senderCity} → ${s.recipientCity}$codeSuffix",
-                  style = MaterialTheme.typography.bodySmall,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
-                )
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                  Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = if (isIncoming) palette.infoBg else palette.orangeBg,
+                  ) {
+                    Text(
+                      directionTag,
+                      style = MaterialTheme.typography.labelSmall,
+                      fontWeight = FontWeight.Bold,
+                      color = if (isIncoming) palette.infoFg else palette.orangeFg,
+                      modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                  }
+                  Text(
+                    "${s.senderCity} → ${s.recipientCity}$codeSuffix",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                  )
+                }
                 ShipmentStatusBadge(status = st, animatePulse = false)
                 if (s.status == ShipmentStatus.DELIVERED.name && s.pickupDeadlineAt != null) {
                   Text(
@@ -534,6 +590,8 @@ fun HomeScreen(
 @Composable
 private fun ActiveSpotlightCard(
   shipment: ShipmentEntity,
+  isIncoming: Boolean,
+  onCopyCode: (String) -> Unit,
   onOpen: () -> Unit,
 ) {
   val palette = LocalZippColors.current
@@ -569,10 +627,10 @@ private fun ActiveSpotlightCard(
         verticalAlignment = Alignment.CenterVertically,
       ) {
         Text(
-          "AKTYWNA PRZESYŁKA",
+          if (isIncoming) "ODBIERASZ PRZESYŁKĘ" else "AKTYWNA PRZESYŁKA",
           style = MaterialTheme.typography.labelSmall,
           fontWeight = FontWeight.Bold,
-          color = palette.orangeFg,
+          color = if (isIncoming) palette.infoFg else palette.orangeFg,
           letterSpacing = 0.6.sp,
           modifier = Modifier.weight(1f),
         )
@@ -632,6 +690,31 @@ private fun ActiveSpotlightCard(
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
             )
+          }
+        }
+      }
+      if (shipment.digitalCode.isNotBlank()) {
+        Surface(
+          shape = RoundedCornerShape(10.dp),
+          color = palette.orangeBg,
+          modifier =
+            Modifier
+              .fillMaxWidth()
+              .clip(RoundedCornerShape(10.dp))
+              .zippPressClickable { onCopyCode(shipment.digitalCode) },
+        ) {
+          Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Text(
+              "Kod na paczkę: ${ZippFormatters.groupDigitalCode(shipment.digitalCode)}",
+              style = MaterialTheme.typography.labelLarge,
+              fontWeight = FontWeight.Bold,
+              color = palette.orangeFg,
+            )
+            Icon(Icons.Outlined.ContentCopy, contentDescription = "Kopiuj kod", tint = palette.orangeFg, modifier = Modifier.size(16.dp))
           }
         }
       }

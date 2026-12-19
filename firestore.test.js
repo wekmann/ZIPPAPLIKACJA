@@ -207,3 +207,85 @@ test("Shared shipments: sender creates parcel for recipient Gmail; verified reci
     })
   );
 });
+
+test("Admin can promote staff with dual Sortownia+Kurier or Admin permissions and manage any shipment", async () => {
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL, email_verified: true }).firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, { email: ALICE_EMAIL, email_verified: true }).firestore();
+  const momDb = testEnv.authenticatedContext(MOM_UID, { email: MOM_EMAIL, email_verified: true }).firestore();
+  const now = new Date(Date.now() - 4000);
+  const docId = "2612199998887776";
+
+  await assertSucceeds(
+    momDb.collection("users").doc(MOM_UID).set({
+      userId: MOM_UID,
+      fullName: "Pracownik Zipp",
+      email: MOM_EMAIL,
+      role: "CUSTOMER",
+      canSort: false,
+      canDeliver: false,
+      adminAccess: false,
+      accountActive: true,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Regular user cannot self-grant sorting/courier/admin flags
+  await assertFails(
+    momDb.collection("users").doc(MOM_UID).update({
+      canSort: true,
+      canDeliver: true,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Admin grants BOTH Sorting + Courier to Mom's account
+  await assertSucceeds(
+    adminDb.collection("users").doc(MOM_UID).update({
+      role: "SORTING_WORKER",
+      canSort: true,
+      canDeliver: true,
+      adminAccess: false,
+      accountActive: true,
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+
+  // Alice creates a shipment addressed to stranger (not Mom)
+  await assertSucceeds(
+    aliceDb.collection("shipments").doc(docId).set(
+      buildSharedShipmentPayload(now, {
+        trackingNumber: docId,
+        recipientEmail: STRANGER_EMAIL,
+      })
+    )
+  );
+
+  // Dual-role staff (Mom) can read shipments database, update sorting and courier statuses, but CANNOT delete
+  await assertSucceeds(momDb.collection("shipments").get());
+  await assertSucceeds(
+    momDb.collection("shipments").doc(docId).update({
+      status: "SORTING",
+      currentLocationText: "Sortownia Zipp",
+      updatedAt: new Date(Date.now() - 300),
+    })
+  );
+  await assertSucceeds(
+    momDb.collection("shipments").doc(docId).update({
+      status: "OUT_FOR_DELIVERY",
+      currentLocationText: "Kurier w trasie",
+      updatedAt: new Date(Date.now() - 250),
+    })
+  );
+  await assertFails(momDb.collection("shipments").doc(docId).delete());
+
+  // Admin can promote Mom to Admin, and Admin can delete any shipment
+  await assertSucceeds(
+    adminDb.collection("users").doc(MOM_UID).update({
+      role: "ADMIN",
+      adminAccess: true,
+      updatedAt: new Date(Date.now() - 200),
+    })
+  );
+  await assertSucceeds(momDb.collection("shipments").doc(docId).delete());
+});
