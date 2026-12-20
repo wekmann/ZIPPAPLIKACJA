@@ -1,0 +1,11 @@
+{
+  "versionCode": 21,
+  "versionName": "1.0.20",
+  "packageName": "pl.zipp.kurier.app",
+  "apkName": "Zipp.apk",
+  "sizeLabel": "29.1 MB",
+  "builtAt": "20.12.2026 12:38 UTC",
+  "apkUrl": "https://github.com/wekmann/ZIPPAPLIKACJA/releases/download/latest/Zipp.apk",
+  "releaseUrl": "https://github.com/wekmann/ZIPPAPLIKACJA/releases/tag/latest",
+  "notes": "Nowe wydanie Zipp (v1.0.20, 29.1 MB): szybkie nadawanie, logowanie Google z synchronizacją w chmurze, śledzenie przesyłek, motywy Jasny/Ciemny oraz etykiety PDF 100x150 mm."
+}
