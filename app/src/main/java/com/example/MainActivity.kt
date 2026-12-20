@@ -81,6 +81,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.data.auth.HttpEmailOtpClient
 import com.example.data.local.SessionPreferences
 import com.example.data.local.ZippDatabase
 import com.example.ui.AppDestination
@@ -230,7 +231,9 @@ private fun ZippRoot(
     if (keyVal == "loading") {
       Box(modifier = Modifier.fillMaxSize())
     } else if (keyVal == "signed_out") {
+      val emailOtpClient = remember { HttpEmailOtpClient() }
       OnboardingAuthScreen(
+        emailOtpClient = emailOtpClient,
         onAuthSuccess = { signedInUser ->
           firebaseUser = signedInUser
         },

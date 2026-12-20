@@ -26,6 +26,7 @@ android {
     versionCode = ciVersionCode
     versionName = ciVersionName
     buildConfigField("String", "GITHUB_REPO", "\"$ciRepo\"")
+    buildConfigField("String", "EMAIL_AUTH_API_URL", "\"https://zippaplikacja.vercel.app/api/email-auth\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
