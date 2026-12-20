@@ -171,7 +171,7 @@ fun AccountScreen(
         ZippEntrance(delayMs = 0) {
           Surface(
             modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(10.dp),
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
           ) {
@@ -180,10 +180,10 @@ fun AccountScreen(
                 modifier =
                   Modifier
                     .fillMaxWidth()
-                    .height(6.dp)
-                    .background(Brush.horizontalGradient(listOf(ZippOrange, Color(0xFFFF8F4A)))),
+                    .height(3.dp)
+                    .background(ZippOrange),
               )
-              Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+              Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
                   modifier = Modifier.fillMaxWidth(),
                   verticalAlignment = Alignment.CenterVertically,
@@ -315,7 +315,7 @@ fun AccountScreen(
                 .fillMaxWidth()
                 .widthIn(max = 760.dp)
                 .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)),
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(10.dp),
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
           ) {
@@ -401,7 +401,7 @@ fun AccountScreen(
               .fillMaxWidth()
               .widthIn(max = 760.dp)
               .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)),
-          shape = RoundedCornerShape(20.dp),
+          shape = RoundedCornerShape(10.dp),
           color = MaterialTheme.colorScheme.surface,
           border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         ) {
@@ -569,7 +569,7 @@ fun AccountScreen(
       ZippEntrance(delayMs = 150) {
         Surface(
           modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
-          shape = RoundedCornerShape(20.dp),
+          shape = RoundedCornerShape(10.dp),
           color = MaterialTheme.colorScheme.surface,
           border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         ) {
@@ -600,7 +600,7 @@ fun AccountScreen(
       ZippEntrance(delayMs = 55) {
         Surface(
           modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
-          shape = RoundedCornerShape(20.dp),
+          shape = RoundedCornerShape(10.dp),
           color = MaterialTheme.colorScheme.surface,
           border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         ) {
@@ -635,7 +635,7 @@ fun AccountScreen(
               .fillMaxWidth()
               .widthIn(max = 760.dp)
               .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)),
-          shape = RoundedCornerShape(20.dp),
+          shape = RoundedCornerShape(10.dp),
           color = MaterialTheme.colorScheme.surface,
           border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         ) {
@@ -792,7 +792,7 @@ private fun AccountStatPill(label: String, count: Int, modifier: Modifier = Modi
   )
   Surface(
     modifier = modifier,
-    shape = RoundedCornerShape(18.dp),
+    shape = RoundedCornerShape(10.dp),
     color = MaterialTheme.colorScheme.surface,
     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
   ) {

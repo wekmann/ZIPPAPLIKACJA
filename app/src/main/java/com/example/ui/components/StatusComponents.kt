@@ -1,7 +1,5 @@
 package com.example.ui.components
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -30,18 +28,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.local.StatusHistoryEntity
 import com.example.data.model.ShipmentStatus
-import com.example.ui.theme.LocalReducedMotion
 import com.example.ui.theme.LocalZippColors
+import com.example.ui.theme.RobotoMono
 import com.example.util.ZippFormatters
 
 @Composable
@@ -80,55 +79,34 @@ fun statusIcon(status: ShipmentStatus): ImageVector =
 @Composable
 fun ShipmentStatusBadge(
   status: ShipmentStatus,
-  animatePulse: Boolean = false,
+  @Suppress("UNUSED_PARAMETER") animatePulse: Boolean = false,
   modifier: Modifier = Modifier,
 ) {
-  val reduced = LocalReducedMotion.current
-  val (targetFg, targetBg) = statusColors(status)
-  val fg by animateColorAsState(
-    targetValue = targetFg,
-    animationSpec = tween(if (reduced) 0 else 240),
-    label = "statusFg",
-  )
-  val bg by animateColorAsState(
-    targetValue = targetBg,
-    animationSpec = tween(if (reduced) 0 else 240),
-    label = "statusBg",
-  )
-
+  val (fg, bg) = statusColors(status)
   Surface(
     modifier = modifier,
-    shape = RoundedCornerShape(999.dp),
+    shape = RoundedCornerShape(6.dp),
     color = bg,
   ) {
     Row(
-      modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+      modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-      val isLive =
-        animatePulse && (
-          status == ShipmentStatus.OUT_FOR_DELIVERY ||
-            status == ShipmentStatus.SORTING ||
-            status == ShipmentStatus.DISPATCHED_TO_HUB ||
-            status == ShipmentStatus.ASSIGNED_TO_COURIER
-        )
-      if (isLive) {
-        PulsingStatusDot(color = fg, size = 6.dp, animate = true)
-      } else {
-        Icon(
-          imageVector = statusIcon(status),
-          contentDescription = null,
-          tint = fg,
-          modifier = Modifier.size(14.dp),
-        )
-      }
+      Icon(
+        imageVector = statusIcon(status),
+        contentDescription = null,
+        tint = fg,
+        modifier = Modifier.size(13.dp),
+      )
       Text(
         text = status.labelPl,
-        style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.SemiBold,
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.Bold,
+        fontSize = 11.sp,
         color = fg,
         maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
       )
     }
   }
@@ -149,12 +127,13 @@ fun StatusTimeline(
       Row(modifier = Modifier.fillMaxWidth()) {
         Column(
           horizontalAlignment = Alignment.CenterHorizontally,
-          modifier = Modifier.width(28.dp),
+          modifier = Modifier.width(24.dp),
         ) {
+          Spacer(Modifier.height(3.dp))
           Box(
             modifier =
               Modifier
-                .size(if (isLatest) 18.dp else 12.dp)
+                .size(if (isLatest) 14.dp else 10.dp)
                 .clip(CircleShape)
                 .background(if (isLatest) fg else bg)
                 .border(2.dp, fg, CircleShape),
@@ -169,9 +148,10 @@ fun StatusTimeline(
             )
           }
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(10.dp))
         Column(
           modifier = Modifier.weight(1f).padding(bottom = if (isLast) 0.dp else 14.dp),
+          verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
           Row(
             modifier = Modifier.fillMaxWidth(),
@@ -180,20 +160,21 @@ fun StatusTimeline(
           ) {
             Text(
               text = status.labelPl,
-              style = MaterialTheme.typography.titleMedium,
+              style = MaterialTheme.typography.titleSmall,
+              fontWeight = if (isLatest) FontWeight.Bold else FontWeight.SemiBold,
               color = if (isLatest) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
               maxLines = 1,
-              overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+              overflow = TextOverflow.Ellipsis,
               modifier = Modifier.weight(1f),
             )
             Text(
               text = ZippFormatters.formatDateTime(entry.createdAt),
-              style = MaterialTheme.typography.labelSmall,
+              fontFamily = RobotoMono,
+              fontSize = 11.sp,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
               maxLines = 1,
             )
           }
-          Spacer(Modifier.height(2.dp))
           Text(
             text = entry.locationText,
             style = MaterialTheme.typography.bodySmall,

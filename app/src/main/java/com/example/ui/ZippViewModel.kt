@@ -266,33 +266,80 @@ class ZippViewModel @JvmOverloads constructor(
               email = firebaseUser.email.orEmpty(),
               isEmailVerified = firebaseUser.isEmailVerified,
               onError = { msg -> _cloudSyncError.value = msg },
-            ).collect { cloudList ->
+            ).collect { snapshot ->
+              val cloudList = snapshot.items
               val activeLocal = _currentUser.value ?: local
               repository.upsertCloudShipments(
                 cloudList = cloudList,
                 localUser = activeLocal,
                 firebaseUid = firebaseUser.uid,
               )
-              // Auto-upload any locally created sender shipments missing from Firestore (e.g., created offline)
+
               val cloudTrackings = cloudList.map { it.trackingNumber }.toSet()
+              val pendingUploads = prefs.pendingUploadTrackings.first()
+
+              // Any tracking that is already confirmed in Firestore leaves the pending upload queue.
+              pendingUploads.filter { it in cloudTrackings }.forEach { synced ->
+                prefs.removePendingUploadTracking(synced)
+              }
+
+              // Retry ONLY parcels explicitly created locally while offline / failed to upload.
               val myEmail = firebaseUser.email.orEmpty().trim()
-              val unsyncedLocal =
-                withContext(Dispatchers.IO) {
-                  repository.shipments.first().filter { s ->
-                    s.trackingNumber !in cloudTrackings &&
-                      s.trackingNumber !in attemptedAutoUploads &&
-                      (s.ownerUserId == activeLocal.id ||
-                        (myEmail.isNotBlank() && s.senderEmail.equals(myEmail, ignoreCase = true)))
+              val remainingPending = pendingUploads - cloudTrackings
+              if (remainingPending.isNotEmpty()) {
+                val unsyncedLocal =
+                  withContext(Dispatchers.IO) {
+                    repository.shipments.first().filter { s ->
+                      s.trackingNumber in remainingPending &&
+                        s.trackingNumber !in attemptedAutoUploads &&
+                        (s.ownerUserId == activeLocal.id ||
+                          (myEmail.isNotBlank() && s.senderEmail.equals(myEmail, ignoreCase = true)))
+                    }
+                  }
+                if (unsyncedLocal.isNotEmpty()) {
+                  launch(Dispatchers.IO) {
+                    unsyncedLocal.forEach { pending ->
+                      attemptedAutoUploads.add(pending.trackingNumber)
+                      cloudRepo.syncSharedShipment(pending, isStaffUpdate = false)
+                        .onSuccess {
+                          prefs.removePendingUploadTracking(pending.trackingNumber)
+                        }
+                        .onFailure { err ->
+                          attemptedAutoUploads.remove(pending.trackingNumber)
+                          _cloudSyncError.value = FirestoreSyncRepository.formatFirestoreErrorPl(err)
+                        }
+                    }
                   }
                 }
-              if (unsyncedLocal.isNotEmpty()) {
-                launch(Dispatchers.IO) {
-                  unsyncedLocal.forEach { pending ->
-                    attemptedAutoUploads.add(pending.trackingNumber)
-                    cloudRepo.syncSharedShipment(pending, isStaffUpdate = false).onFailure { err ->
-                      attemptedAutoUploads.remove(pending.trackingNumber)
-                      _cloudSyncError.value = FirestoreSyncRepository.formatFirestoreErrorPl(err)
+              }
+
+              // Authoritative server snapshot: permanently prune local parcels deleted in Firestore!
+              if (snapshot.isFromServer && !snapshot.hasError) {
+                val deletedLocals =
+                  withContext(Dispatchers.IO) {
+                    repository.shipments.first().filter { s ->
+                      val belongsToMe =
+                        s.ownerUserId == activeLocal.id ||
+                          (myEmail.isNotBlank() &&
+                            (s.senderEmail.equals(myEmail, ignoreCase = true) ||
+                              s.recipientEmail.equals(myEmail, ignoreCase = true)))
+                      belongsToMe &&
+                        s.trackingNumber !in cloudTrackings &&
+                        s.trackingNumber !in remainingPending
                     }
+                  }
+                if (deletedLocals.isNotEmpty()) {
+                  val deletedIds = deletedLocals.map { it.trackingNumber }.toSet()
+                  withContext(Dispatchers.IO) {
+                    deletedIds.forEach { tracking ->
+                      repository.deleteLocalShipmentByTracking(tracking)
+                    }
+                  }
+                  if (_activeTracking.value in deletedIds) {
+                    _activeTracking.value = ""
+                  }
+                  if (_lastCreatedShipment.value?.trackingNumber in deletedIds) {
+                    _lastCreatedShipment.value = null
                   }
                 }
               }
@@ -356,12 +403,17 @@ class ZippViewModel @JvmOverloads constructor(
           _toastMessage.value = "Utworzono przesyłkę ${saved.trackingNumber}."
           val hasFirebaseSession = runCatching { Firebase.auth.currentUser != null }.getOrDefault(false)
           if (hasFirebaseSession) {
+            prefs.addPendingUploadTracking(saved.trackingNumber)
             launch(Dispatchers.IO) {
-              cloudRepo.syncSharedShipment(saved, isStaffUpdate = false).onFailure { err ->
-                val formatted = FirestoreSyncRepository.formatFirestoreErrorPl(err)
-                _cloudSyncError.value = formatted
-                _toastMessage.value = "Zapisano lokalnie, ale brak synchronizacji: $formatted"
-              }
+              cloudRepo.syncSharedShipment(saved, isStaffUpdate = false)
+                .onSuccess {
+                  prefs.removePendingUploadTracking(saved.trackingNumber)
+                }
+                .onFailure { err ->
+                  val formatted = FirestoreSyncRepository.formatFirestoreErrorPl(err)
+                  _cloudSyncError.value = formatted
+                  _toastMessage.value = "Zapisano lokalnie, ale brak synchronizacji: $formatted"
+                }
             }
           }
         }

@@ -970,14 +970,20 @@ class ZippRepository(
       return Result.success(existing)
     }
     val now = System.currentTimeMillis()
-    val updated = existing.copy(physicalLabelAttached = true, updatedAt = now)
+    val promotedStatus =
+      if (existing.status == ShipmentStatus.CREATED.name || existing.status == ShipmentStatus.AWAITING_DROPOFF.name) {
+        ShipmentStatus.ACCEPTED.name
+      } else {
+        existing.status
+      }
+    val updated = existing.copy(status = promotedStatus, physicalLabelAttached = true, updatedAt = now)
     db.shipmentDao().update(updated)
     db.statusHistoryDao()
       .insert(
         StatusHistoryEntity(
           shipmentId = existing.id,
           trackingNumber = existing.trackingNumber,
-          status = existing.status,
+          status = promotedStatus,
           locationText = existing.currentLocationText,
           note =
             if (existing.digitalCode.isNotBlank()) {
@@ -1005,25 +1011,31 @@ class ZippRepository(
     return Result.success(updated)
   }
 
+  suspend fun deleteLocalShipmentByTracking(trackingNumber: String) {
+    val clean = trackingNumber.filter { it.isDigit() }.ifEmpty { trackingNumber.trim() }
+    if (clean.isBlank()) return
+    db.statusHistoryDao().deleteByTracking(clean)
+    db.notificationDao().deleteByTracking(clean)
+    db.paymentDao().deleteByTracking(clean)
+    db.offlineQueueDao().deleteByTracking(clean)
+    db.shipmentDao().deleteByTracking(clean)
+  }
+
   suspend fun deleteShipment(admin: UserEntity, trackingNumber: String): Result<Unit> {
     if (!admin.hasAdminAccess) {
       return Result.failure(SecurityException("Tylko Administrator może usuwać przesyłki."))
     }
     val clean = trackingNumber.filter { it.isDigit() }.ifEmpty { trackingNumber.trim() }
-    val existing =
-      db.shipmentDao().findByTracking(clean)
-        ?: return Result.failure(IllegalArgumentException("Nie znaleziono przesyłki: $clean"))
-    db.statusHistoryDao().deleteByTracking(existing.trackingNumber)
-    db.notificationDao().deleteByTracking(existing.trackingNumber)
-    db.paymentDao().deleteByTracking(existing.trackingNumber)
-    db.offlineQueueDao().deleteByTracking(existing.trackingNumber)
-    db.shipmentDao().deleteByTracking(existing.trackingNumber)
-    logAudit(
-      actor = admin,
-      action = "USUNIECIE_PRZESYLKI",
-      targetRef = existing.trackingNumber,
-      details = "Usunięto przesyłkę (${existing.senderCity} → ${existing.recipientCity}) wraz z historią i powiązanymi wpisami.",
-    )
+    val existing = db.shipmentDao().findByTracking(clean)
+    deleteLocalShipmentByTracking(existing?.trackingNumber ?: clean)
+    if (existing != null) {
+      logAudit(
+        actor = admin,
+        action = "USUNIECIE_PRZESYLKI",
+        targetRef = existing.trackingNumber,
+        details = "Usunięto przesyłkę (${existing.senderCity} → ${existing.recipientCity}) wraz z historią i powiązanymi wpisami.",
+      )
+    }
     return Result.success(Unit)
   }
 

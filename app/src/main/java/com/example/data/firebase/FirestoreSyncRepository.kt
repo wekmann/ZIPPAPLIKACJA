@@ -137,6 +137,12 @@ data class CloudSharedShipment(
   @ServerTimestamp val updatedAt: Timestamp? = null,
 )
 
+data class SharedShipmentsSnapshot(
+  val items: List<CloudSharedShipment>,
+  val isFromServer: Boolean,
+  val hasError: Boolean = false,
+)
+
 class FirestoreSyncRepository(private val db: FirebaseFirestore) {
   companion object {
     val BOOTSTRAP_ADMIN_EMAILS =
@@ -296,12 +302,16 @@ class FirestoreSyncRepository(private val db: FirebaseFirestore) {
     path: String,
     uid: String,
     onError: ((String) -> Unit)? = null,
-  ): Flow<List<CloudSharedShipment>> = flow {
+  ): Flow<SharedShipmentsSnapshot> = flow {
     emitAll(
       query
-        .snapshots()
+        .snapshots(com.google.firebase.firestore.MetadataChanges.INCLUDE)
         .map { snap ->
-          snap.toObjects(CloudSharedShipment::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+          SharedShipmentsSnapshot(
+            items = snap.toObjects(CloudSharedShipment::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE),
+            isFromServer = !snap.metadata.isFromCache,
+            hasError = false,
+          )
         }
         .catch { error ->
           val firestoreError =
@@ -314,7 +324,7 @@ class FirestoreSyncRepository(private val db: FirebaseFirestore) {
             handleFirestoreError(ex, OperationType.LIST, path)
             onError?.invoke(formatFirestoreErrorPl(ex))
           }
-          emit(emptyList())
+          emit(SharedShipmentsSnapshot(items = emptyList(), isFromServer = false, hasError = true))
         }
     )
   }
@@ -328,8 +338,10 @@ class FirestoreSyncRepository(private val db: FirebaseFirestore) {
     email: String,
     isEmailVerified: Boolean,
     onError: ((String) -> Unit)? = null,
-  ): Flow<List<CloudSharedShipment>> {
-    if (uid.isBlank()) return flowOf(emptyList())
+  ): Flow<SharedShipmentsSnapshot> {
+    if (uid.isBlank()) {
+      return flowOf(SharedShipmentsSnapshot(items = emptyList(), isFromServer = false))
+    }
     val sentFlow =
       observeQuery(
         query = db.collection("shipments").whereEqualTo("senderUid", uid),
@@ -347,23 +359,33 @@ class FirestoreSyncRepository(private val db: FirebaseFirestore) {
           onError = onError,
         )
       } else {
-        flowOf(emptyList())
+        flowOf(SharedShipmentsSnapshot(items = emptyList(), isFromServer = true))
       }
 
     return combine(sentFlow, incomingFlow) { sent, incoming ->
       val merged = LinkedHashMap<String, CloudSharedShipment>()
-      sent.forEach { if (it.trackingNumber.isNotBlank()) merged[it.trackingNumber] = it }
-      incoming.forEach { if (it.trackingNumber.isNotBlank()) merged[it.trackingNumber] = it }
-      merged.values.sortedByDescending { it.updatedAt?.toDate()?.time ?: it.createdAt?.toDate()?.time ?: 0L }
+      sent.items.forEach { if (it.trackingNumber.isNotBlank()) merged[it.trackingNumber] = it }
+      incoming.items.forEach { if (it.trackingNumber.isNotBlank()) merged[it.trackingNumber] = it }
+      SharedShipmentsSnapshot(
+        items = merged.values.sortedByDescending { it.updatedAt?.toDate()?.time ?: it.createdAt?.toDate()?.time ?: 0L },
+        isFromServer = sent.isFromServer && incoming.isFromServer,
+        hasError = sent.hasError || incoming.hasError,
+      )
     }
   }
 
-  fun observeAllShipmentsForStaff(uid: String): Flow<List<CloudSharedShipment>> {
-    if (uid.isBlank()) return flowOf(emptyList())
+  fun observeAllShipmentsForStaff(
+    uid: String,
+    onError: ((String) -> Unit)? = null,
+  ): Flow<SharedShipmentsSnapshot> {
+    if (uid.isBlank()) {
+      return flowOf(SharedShipmentsSnapshot(items = emptyList(), isFromServer = false))
+    }
     return observeQuery(
       query = db.collection("shipments"),
       path = "shipments",
       uid = uid,
+      onError = onError,
     )
   }
 

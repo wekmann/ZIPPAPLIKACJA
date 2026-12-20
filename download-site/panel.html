@@ -1013,13 +1013,15 @@
         const isSelf = currentFbUser && uid === currentFbUser.uid;
         const isBoot = isBootstrapEmail(u.email);
         if (!isSelf && !isBoot) {
-          const delBtn = mkEl("button", "btn btn-danger", "Usuń konto z bazy");
+          const delBtn = mkEl("button", "btn btn-danger", "Usuń profil z bazy");
           delBtn.type = "button";
           delBtn.addEventListener("click", async () => {
-            if (!window.confirm("Usunąć profil " + (u.email || uid) + " z bazy Zipp?")) return;
+            if (!window.confirm("Usunąć profil " + (u.email || uid) + " z bazy Zipp?\nUwaga: to usuwa dane i uprawnienia w bazie. Jeśli ta osoba ponownie zaloguje się przez Google, utworzy nowe konto klienta. Aby trwale ją zablokować, wyłącz „Konto aktywne”.")) return;
             try {
               await deleteDoc(doc(db, "users", uid));
-              showToast("Usunięto profil: " + (u.email || uid));
+              cloudUsers = cloudUsers.filter((item) => (item.id || item.userId) !== uid);
+              renderTeamList();
+              showToast("Usunięto profil z bazy: " + (u.email || uid));
             } catch (err) {
               showToast("Błąd usuwania konta: " + err.message);
             }
@@ -1042,17 +1044,22 @@
         showToast("Brak innych kont do usunięcia w bazie.");
         return;
       }
-      if (!window.confirm("Usunąć trwale " + targets.length + " pozostałych kont z bazy Firestore? (Twoje konto Admina pozostanie).")) return;
+      if (!window.confirm("Usunąć trwale " + targets.length + " pozostałych profili z bazy Firestore? (Twoje konto Admina pozostanie).")) return;
       let removed = 0;
+      const removedIds = new Set();
       for (const u of targets) {
+        const targetId = u.id || u.userId;
         try {
-          await deleteDoc(doc(db, "users", u.id || u.userId));
+          await deleteDoc(doc(db, "users", targetId));
+          removedIds.add(targetId);
           removed++;
         } catch (err) {
-          showToast("Błąd przy " + (u.email || u.id) + ": " + err.message);
+          showToast("Błąd przy " + (u.email || targetId) + ": " + err.message);
         }
       }
-      showToast("Usunięto konta z bazy: " + removed);
+      cloudUsers = cloudUsers.filter((item) => !removedIds.has(item.id || item.userId));
+      renderTeamList();
+      showToast("Usunięto profile z bazy: " + removed);
     });
 
     async function saveUserPerms(u, canSort, canDeliver, adminAccess, accountActive) {
@@ -1199,11 +1206,14 @@
 
     $("m-delete-btn").addEventListener("click", async () => {
       if (!selectedShipmentId || !hasAdminAccess()) return;
-      if (!window.confirm("Czy na pewno trwale usunąć przesyłkę " + selectedShipmentId + " z bazy?")) return;
+      const targetId = selectedShipmentId;
+      if (!window.confirm("Czy na pewno trwale usunąć przesyłkę " + targetId + " z bazy?")) return;
       try {
-        await deleteDoc(doc(db, "shipments", selectedShipmentId));
+        await deleteDoc(doc(db, "shipments", targetId));
+        shipments = shipments.filter((item) => (item.id || item.trackingNumber) !== targetId && item.trackingNumber !== targetId);
         closeModal();
-        showToast("Usunięto przesyłkę z systemu.");
+        renderCurrentTab();
+        showToast("Usunięto trwale przesyłkę z bazy.");
       } catch (err) {
         showToast("Błąd usuwania: " + err.message);
       }

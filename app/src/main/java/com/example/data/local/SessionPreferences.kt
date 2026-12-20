@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -22,6 +23,7 @@ class SessionPreferences(private val context: Context) {
   private val keyPortalAdminClaimed = booleanPreferencesKey("portal_admin_password_claimed")
   private val keyActiveStaffUserId = longPreferencesKey("active_staff_user_id")
   private val keyAccountsPurgedV6 = booleanPreferencesKey("accounts_purged_v6")
+  private val keyPendingUploadTrackings = stringSetPreferencesKey("pending_upload_trackings")
 
   val currentUserId: Flow<Long?> =
     context.zippDataStore.data.map { prefs -> prefs[keyCurrentUserId] }
@@ -49,6 +51,9 @@ class SessionPreferences(private val context: Context) {
 
   val accountsPurgedV6: Flow<Boolean> =
     context.zippDataStore.data.map { prefs -> prefs[keyAccountsPurgedV6] ?: false }
+
+  val pendingUploadTrackings: Flow<Set<String>> =
+    context.zippDataStore.data.map { prefs -> prefs[keyPendingUploadTrackings].orEmpty() }
 
   suspend fun setCurrentUserId(userId: Long?) {
     context.zippDataStore.edit { prefs ->
@@ -88,5 +93,23 @@ class SessionPreferences(private val context: Context) {
 
   suspend fun setAccountsPurgedV6(purged: Boolean) {
     context.zippDataStore.edit { prefs -> prefs[keyAccountsPurgedV6] = purged }
+  }
+
+  suspend fun addPendingUploadTracking(tracking: String) {
+    val clean = tracking.trim()
+    if (clean.isBlank()) return
+    context.zippDataStore.edit { prefs ->
+      prefs[keyPendingUploadTrackings] = prefs[keyPendingUploadTrackings].orEmpty() + clean
+    }
+  }
+
+  suspend fun removePendingUploadTracking(tracking: String) {
+    val clean = tracking.trim()
+    context.zippDataStore.edit { prefs ->
+      val current = prefs[keyPendingUploadTrackings].orEmpty()
+      if (clean in current) {
+        prefs[keyPendingUploadTrackings] = current - clean
+      }
+    }
   }
 }

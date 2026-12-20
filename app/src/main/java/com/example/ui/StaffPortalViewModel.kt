@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
@@ -125,8 +126,31 @@ class StaffPortalViewModel @JvmOverloads constructor(
         launch {
           val localStaff = currentStaff ?: repository.getActiveStaffUser()
           if (localStaff != null) {
-            cloudRepo.observeAllShipmentsForStaff(fbUser.uid).collect { cloudList ->
-              repository.upsertCloudShipments(cloudList, localStaff, fbUser.uid)
+            cloudRepo.observeAllShipmentsForStaff(
+              uid = fbUser.uid,
+              onError = { msg -> _message.value = msg },
+            ).collect { snapshot ->
+              repository.upsertCloudShipments(snapshot.items, localStaff, fbUser.uid)
+              if (snapshot.isFromServer && !snapshot.hasError) {
+                val cloudTrackings = snapshot.items.map { it.trackingNumber }.toSet()
+                val pending = prefs.pendingUploadTrackings.first()
+                val toDelete =
+                  withContext(Dispatchers.IO) {
+                    repository.shipments.first().filter { s ->
+                      s.trackingNumber !in cloudTrackings && s.trackingNumber !in pending
+                    }
+                  }
+                if (toDelete.isNotEmpty()) {
+                  withContext(Dispatchers.IO) {
+                    toDelete.forEach { gone ->
+                      repository.deleteLocalShipmentByTracking(gone.trackingNumber)
+                    }
+                  }
+                  if (_selectedTracking.value in toDelete.map { it.trackingNumber }) {
+                    _selectedTracking.value = null
+                  }
+                }
+              }
             }
           }
         }
@@ -376,16 +400,34 @@ class StaffPortalViewModel @JvmOverloads constructor(
 
   fun deleteShipment(trackingNumber: String) {
     val admin = _staffUser.value ?: return
+    if (!admin.hasAdminAccess) {
+      _message.value = "Tylko Administrator może usuwać przesyłki."
+      return
+    }
     viewModelScope.launch {
+      _busy.value = true
+      val hasFirebaseSession = runCatching { Firebase.auth.currentUser != null }.getOrDefault(false)
+      if (hasFirebaseSession) {
+        val cloudResult = withContext(Dispatchers.IO) { cloudRepo.deleteShipment(trackingNumber) }
+        if (cloudResult.isFailure) {
+          val err = cloudResult.exceptionOrNull()
+          _message.value =
+            if (err != null) "Nie udało się usunąć z bazy chmurowej: ${FirestoreSyncRepository.formatFirestoreErrorPl(err)}"
+            else "Nie udało się usunąć paczki z chmury."
+          _busy.value = false
+          return@launch
+        }
+      }
+      prefs.removePendingUploadTracking(trackingNumber)
       repository.deleteShipment(admin, trackingNumber)
         .onSuccess {
           _selectedTracking.value = null
-          _message.value = "Usunięto paczkę $trackingNumber z systemu."
-          if (runCatching { Firebase.auth.currentUser != null }.getOrDefault(false)) {
-            launch(Dispatchers.IO) { cloudRepo.deleteShipment(trackingNumber) }
-          }
+          _message.value =
+            if (hasFirebaseSession) "Usunięto trwale paczkę $trackingNumber z bazy i chmury."
+            else "Usunięto paczkę $trackingNumber z lokalnej bazy."
         }
         .onFailure { _message.value = it.message ?: "Nie udało się usunąć paczki." }
+      _busy.value = false
     }
   }
 

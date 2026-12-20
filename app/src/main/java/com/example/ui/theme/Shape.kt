@@ -5,8 +5,8 @@ import androidx.compose.material3.Shapes
 import androidx.compose.ui.unit.dp
 
 val ZippShapes = Shapes(
-  small = RoundedCornerShape(8.dp),
-  medium = RoundedCornerShape(14.dp),
-  large = RoundedCornerShape(20.dp),
-  extraLarge = RoundedCornerShape(28.dp),
+  small = RoundedCornerShape(6.dp),
+  medium = RoundedCornerShape(10.dp),
+  large = RoundedCornerShape(12.dp),
+  extraLarge = RoundedCornerShape(16.dp),
 )

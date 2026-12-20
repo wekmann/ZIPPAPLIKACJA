@@ -24,6 +24,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -45,6 +46,7 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -361,7 +363,12 @@ private fun ZippApp(
       snackbarHost = { SnackbarHost(snackbarHostState) },
       bottomBar = {
         if (!useRail) {
-          NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+          Column {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            NavigationBar(
+              containerColor = MaterialTheme.colorScheme.surface,
+              tonalElevation = 0.dp,
+            ) {
             NAV_ENTRIES.forEach { item ->
               val selected = currentDest == item.dest
               val iconScale by animateFloatAsState(
@@ -408,6 +415,7 @@ private fun ZippApp(
                 modifier = Modifier.testTag(item.tag),
               )
             }
+          }
           }
         }
       },

@@ -1,20 +1,16 @@
 package com.example.ui.screens
 
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateIntAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,13 +23,12 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.AddBox
 import androidx.compose.material.icons.outlined.Bolt
-import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.LocalShipping
@@ -46,11 +41,9 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -65,13 +58,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -83,13 +72,10 @@ import com.example.data.local.ShipmentEntity
 import com.example.data.model.DeliveryMethod
 import com.example.data.model.ShipmentStatus
 import com.example.ui.components.ShipmentStatusBadge
-import com.example.ui.components.ZippEntrance
-import com.example.ui.components.ZippShimmerBar
 import com.example.ui.components.ZippWordmark
-import com.example.ui.components.zippPressClickable
-import com.example.ui.theme.LocalReducedMotion
+import com.example.ui.components.statusColors
 import com.example.ui.theme.LocalZippColors
-import com.example.ui.theme.ZippInk
+import com.example.ui.theme.RobotoMono
 import com.example.ui.theme.ZippOrange
 import com.example.util.ZippFormatters
 
@@ -141,183 +127,140 @@ fun HomeScreen(
           2 -> shipments.filter { !ZippFormatters.isIncomingFor(it, currentUserEmail) }
           else -> shipments
         }
-      filtered.take(4)
+      filtered.take(8)
     }
 
-  LazyColumn(
-    state = listState,
+  Column(
     modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
-    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-    horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.spacedBy(16.dp),
   ) {
-    // Top Brand Header
-    item(key = "header") {
-      Row(
-        modifier = Modifier.fillMaxWidth().widthIn(max = 840.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        ZippWordmark(markSize = 34.dp, textSize = 26.sp)
-        IconButton(
-          onClick = onGoAccount,
-          modifier = Modifier.testTag("home_notifications_button"),
+    // Solid flat courier top app bar (InPost Mobile / Mój DHL / DPD style)
+    Surface(
+      color = MaterialTheme.colorScheme.surface,
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Column {
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
         ) {
-          BadgedBox(
-            badge = {
-              if (unreadNotifications > 0) {
-                Badge(containerColor = ZippOrange, contentColor = Color.White) {
-                  Text(if (unreadNotifications > 9) "9+" else "$unreadNotifications")
+          ZippWordmark(markSize = 30.dp, textSize = 22.sp)
+          IconButton(
+            onClick = onGoAccount,
+            modifier = Modifier.testTag("home_notifications_button"),
+          ) {
+            BadgedBox(
+              badge = {
+                if (unreadNotifications > 0) {
+                  Badge(containerColor = ZippOrange, contentColor = Color.White) {
+                    Text(if (unreadNotifications > 9) "9+" else "$unreadNotifications")
+                  }
                 }
               }
-            }
-          ) {
-            Icon(
-              Icons.Outlined.Notifications,
-              contentDescription = stringResource(R.string.cd_notifications),
-              tint = MaterialTheme.colorScheme.onBackground,
-            )
-          }
-        }
-      }
-    }
-
-    // Hero Card with Logistics Banner & Quick Track Search
-    item(key = "hero") {
-      ZippEntrance(delayMs = 0) {
-        Surface(
-          modifier = Modifier.fillMaxWidth().widthIn(max = 840.dp),
-          shape = RoundedCornerShape(24.dp),
-          color = ZippInk,
-          shadowElevation = 6.dp,
-        ) {
-          Column {
-            Box(modifier = Modifier.fillMaxWidth().height(152.dp)) {
-              Image(
-                painter = painterResource(R.drawable.zipp_hero_logistics),
-                contentDescription = stringResource(R.string.cd_hero_banner),
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
-              )
-              Box(
-                modifier =
-                  Modifier
-                    .fillMaxSize()
-                    .background(
-                      Brush.verticalGradient(
-                        listOf(Color.Black.copy(alpha = 0.08f), ZippInk.copy(alpha = 0.92f))
-                      )
-                    ),
-              )
-              Surface(
-                modifier = Modifier.align(Alignment.TopStart).padding(14.dp),
-                shape = RoundedCornerShape(999.dp),
-                color = ZippOrange,
-              ) {
-                Text(
-                  "Sieć kurierska nowej generacji",
-                  style = MaterialTheme.typography.labelSmall,
-                  fontWeight = FontWeight.Bold,
-                  color = Color.White,
-                  modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
-                )
-              }
-              Text(
-                "Przesyłki z prędkością miasta",
-                style = MaterialTheme.typography.headlineMedium,
-                color = Color.White,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.align(Alignment.BottomStart).padding(horizontal = 18.dp, vertical = 12.dp),
-              )
-            }
-
-            Column(
-              modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
-              verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-              QuickTrackBar(onTrackSubmit = onTrackSubmit, onGoTrack = onGoTrack)
+              Icon(
+                Icons.Outlined.Notifications,
+                contentDescription = stringResource(R.string.cd_notifications),
+                tint = MaterialTheme.colorScheme.onSurface,
+              )
+            }
+          }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+      }
+    }
+
+    LazyColumn(
+      state = listState,
+      modifier = Modifier.fillMaxSize(),
+      contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      // Immediate tracking search bar right under the header (no marketing stock banner)
+      item(key = "track_bar") {
+        Surface(
+          shape = RoundedCornerShape(10.dp),
+          color = MaterialTheme.colorScheme.surface,
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+          modifier = Modifier.fillMaxWidth().widthIn(max = 840.dp),
+        ) {
+          Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            QuickTrackBar(onTrackSubmit = onTrackSubmit, onGoTrack = onGoTrack)
+
+            // Primary Send button + compact secondary actions row
+            Button(
+              onClick = onGoCreate,
+              shape = RoundedCornerShape(8.dp),
+              colors = ButtonDefaults.buttonColors(containerColor = ZippOrange, contentColor = Color.White),
+              elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
+              modifier = Modifier.fillMaxWidth().height(48.dp).testTag("home_send_cta"),
+            ) {
+              Icon(Icons.Outlined.AddBox, contentDescription = null, modifier = Modifier.size(19.dp))
+              Spacer(Modifier.width(8.dp))
+              Text(
+                "Nadaj paczkę",
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              CompactActionTile(
+                icon = Icons.Outlined.Search,
+                label = "Śledź",
+                onClick = onGoTrack,
+                tag = "home_track_cta",
+                modifier = Modifier.weight(1f),
+              )
+              CompactActionTile(
+                icon = Icons.Outlined.QrCode2,
+                label = "Etykiety",
+                onClick = { if (spotlight != null) onTrackSubmit(spotlight.trackingNumber) else onGoTrack() },
+                tag = "home_labels_cta",
+                modifier = Modifier.weight(1f),
+              )
+              CompactActionTile(
+                icon = Icons.Outlined.Notifications,
+                label = "Alerty",
+                badgeCount = unreadNotifications,
+                onClick = onGoAccount,
+                tag = "home_alerts_cta",
+                modifier = Modifier.weight(1f),
+              )
             }
           }
         }
       }
-    }
 
-    // 4-Across Quick Action Grid (InPost / ORLEN Paczka / DHL style)
-    item(key = "quick_actions") {
-      ZippEntrance(delayMs = 40) {
-        Row(
+      // Single crisp divided counter bar (Mój DHL / DPD style)
+      item(key = "metrics") {
+        Surface(
+          shape = RoundedCornerShape(10.dp),
+          color = MaterialTheme.colorScheme.surface,
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
           modifier = Modifier.fillMaxWidth().widthIn(max = 840.dp),
-          horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-          QuickActionTile(
-            icon = Icons.Outlined.AddBox,
-            label = "Nadaj",
-            highlight = true,
-            onClick = onGoCreate,
-            tag = "home_send_cta",
-            modifier = Modifier.weight(1f),
-          )
-          QuickActionTile(
-            icon = Icons.Outlined.Search,
-            label = "Śledź",
-            highlight = false,
-            onClick = onGoTrack,
-            tag = "home_track_cta",
-            modifier = Modifier.weight(1f),
-          )
-          QuickActionTile(
-            icon = Icons.Outlined.QrCode2,
-            label = "Etykiety",
-            highlight = false,
-            onClick = { if (spotlight != null) onTrackSubmit(spotlight.trackingNumber) else onGoTrack() },
-            tag = "home_labels_cta",
-            modifier = Modifier.weight(1f),
-          )
-          QuickActionTile(
-            icon = Icons.Outlined.Notifications,
-            label = "Alerty",
-            highlight = false,
-            badgeCount = unreadNotifications,
-            onClick = onGoAccount,
-            tag = "home_alerts_cta",
-            modifier = Modifier.weight(1f),
-          )
+          Row(
+            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min).clickable(onClick = onGoTrack),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            StatCell(count = stats.first, label = "Aktywne", accentColor = palette.orangeFg, modifier = Modifier.weight(1f))
+            Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outline))
+            StatCell(count = stats.second, label = "W drodze", accentColor = palette.infoFg, modifier = Modifier.weight(1f))
+            Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outline))
+            StatCell(count = stats.third, label = "Doręczone", accentColor = palette.successFg, modifier = Modifier.weight(1f))
+          }
         }
       }
-    }
 
-    // Active Shipment Spotlight Card (InPost style)
-    if (spotlight != null) {
-      item(key = "spotlight_${spotlight.trackingNumber}") {
-        ZippEntrance(delayMs = 70) {
-          ActiveSpotlightCard(
-            shipment = spotlight,
-            isIncoming = ZippFormatters.isIncomingFor(spotlight, currentUserEmail),
-            onCopyCode = onCopyCode,
-            onOpen = { onTrackSubmit(spotlight.trackingNumber) },
-          )
-        }
-      }
-    }
-
-    // Animated Real Database Metrics Strip
-    item(key = "metrics") {
-      ZippEntrance(delayMs = 95) {
-        Row(
-          modifier = Modifier.fillMaxWidth().widthIn(max = 840.dp),
-          horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-          MetricPill(stats.first, "Aktywne", Icons.Outlined.Inventory2, onGoTrack, Modifier.weight(1f))
-          MetricPill(stats.second, "W drodze", Icons.Outlined.LocalShipping, onGoTrack, Modifier.weight(1f))
-          MetricPill(stats.third, "Doręczone", Icons.Outlined.CheckCircle, onGoTrack, Modifier.weight(1f))
-        }
-      }
-    }
-
-    // Recent Shipments Section Header + Direction Filter
-    item(key = "recent_header") {
-      ZippEntrance(delayMs = 80) {
+      // Section Header + clean underline/segment filter
+      item(key = "parcels_header") {
         Column(
           modifier = Modifier.fillMaxWidth().widthIn(max = 840.dp),
           verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -327,174 +270,119 @@ fun HomeScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
           ) {
-            Text("Ostatnie przesyłki", style = MaterialTheme.typography.titleLarge)
-            if (shipments.isNotEmpty()) {
-              Text(
-                "${shipments.size} w bazie",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-            }
+            Text(
+              "Twoje przesyłki",
+              style = MaterialTheme.typography.titleLarge,
+              fontWeight = FontWeight.Bold,
+              color = MaterialTheme.colorScheme.onBackground,
+            )
+            Text(
+              "${shipments.size}",
+              fontFamily = RobotoMono,
+              fontSize = 13.sp,
+              fontWeight = FontWeight.Bold,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
           }
           if (shipments.isNotEmpty()) {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
               val filters = listOf("Wszystkie", "Odbierane", "Nadane")
               items(filters.size) { idx ->
-                FilterChip(
-                  selected = directionFilter == idx,
+                val selected = directionFilter == idx
+                Surface(
                   onClick = { directionFilter = idx },
-                  label = { Text(filters[idx], maxLines = 1) },
-                  modifier = Modifier.testTag("home_filter_$idx"),
-                )
+                  shape = RoundedCornerShape(8.dp),
+                  color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surface,
+                  border = BorderStroke(
+                    1.dp,
+                    if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
+                  ),
+                  modifier = Modifier.height(48.dp).testTag("home_filter_$idx"),
+                ) {
+                  Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 14.dp)) {
+                    Text(
+                      filters[idx],
+                      style = MaterialTheme.typography.labelMedium,
+                      fontWeight = FontWeight.SemiBold,
+                      color = if (selected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface,
+                      maxLines = 1,
+                    )
+                  }
+                }
               }
             }
           }
         }
       }
-    }
 
-    if (recent.isEmpty()) {
-      item(key = "recent_empty") {
-        ZippEntrance(delayMs = 130) {
+      if (recent.isEmpty()) {
+        item(key = "recent_empty") {
           Surface(
-            modifier = Modifier.fillMaxWidth().widthIn(max = 840.dp).clip(RoundedCornerShape(20.dp)).zippPressClickable(onClick = onGoCreate),
-            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier.fillMaxWidth().widthIn(max = 840.dp).clickable(onClick = onGoCreate),
+            shape = RoundedCornerShape(10.dp),
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
           ) {
             Row(
-              modifier = Modifier.padding(14.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-              Image(
-                painter = painterResource(R.drawable.zipp_courier_delivery),
-                contentDescription = stringResource(R.string.cd_locker_banner),
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.size(74.dp).clip(RoundedCornerShape(14.dp)),
-              )
-              Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Gotowy na pierwszą paczkę?", style = MaterialTheme.typography.titleMedium)
-                Text(
-                  "Nadaj przesyłkę z etykietą PDF lub kodem 9 cyfr pisanym markerem na paczce.",
-                  style = MaterialTheme.typography.bodySmall,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
-                  maxLines = 2,
-                  overflow = TextOverflow.Ellipsis,
-                )
-              }
-              Icon(
-                Icons.AutoMirrored.Outlined.ArrowForward,
-                contentDescription = "Nadaj paczkę",
-                tint = ZippOrange,
-              )
-            }
-          }
-        }
-      }
-    } else {
-      itemsIndexed(recent, key = { _, s -> "recent_${s.trackingNumber}" }) { idx, s ->
-        val st = remember(s.status) {
-          runCatching { ShipmentStatus.valueOf(s.status) }.getOrDefault(ShipmentStatus.CREATED)
-        }
-        ZippEntrance(delayMs = idx * 20, modifier = Modifier.animateItem()) {
-          Surface(
-            modifier =
-              Modifier
-                .fillMaxWidth()
-                .widthIn(max = 840.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .zippPressClickable { onTrackSubmit(s.trackingNumber) }
-                .testTag("home_shipment_card_${s.trackingNumber}"),
-            shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-          ) {
-            Row(
-              modifier = Modifier.padding(14.dp),
+              modifier = Modifier.padding(16.dp),
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
               Box(
-                modifier = Modifier.size(44.dp).background(palette.orangeBg, RoundedCornerShape(12.dp)),
+                modifier = Modifier.size(44.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp)),
                 contentAlignment = Alignment.Center,
               ) {
-                Icon(Icons.Outlined.LocalShipping, contentDescription = null, tint = ZippOrange)
+                Icon(Icons.Outlined.Inventory2, contentDescription = null, tint = ZippOrange, modifier = Modifier.size(22.dp))
               }
-              Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+              Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                  ZippFormatters.groupTracking(s.trackingNumber),
+                  if (directionFilter == 1) "Brak przesyłek do odbioru"
+                  else if (directionFilter == 2) "Brak nadanych przesyłek"
+                  else "Brak przesyłek",
                   style = MaterialTheme.typography.titleMedium,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
+                  fontWeight = FontWeight.Bold,
                 )
-                val isIncoming = ZippFormatters.isIncomingFor(s, currentUserEmail)
-                val directionTag = if (isIncoming) "Odbierasz" else "Nadajesz"
-                val codeSuffix =
-                  if (s.digitalCode.isNotBlank()) " · Kod: ${ZippFormatters.groupDigitalCode(s.digitalCode)}"
-                  else ""
-                Row(
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                  Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = if (isIncoming) palette.infoBg else palette.orangeBg,
-                  ) {
-                    Text(
-                      directionTag,
-                      style = MaterialTheme.typography.labelSmall,
-                      fontWeight = FontWeight.Bold,
-                      color = if (isIncoming) palette.infoFg else palette.orangeFg,
-                      modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
-                  }
-                  Text(
-                    "${s.senderCity} → ${s.recipientCity}$codeSuffix",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                  )
-                }
-                ShipmentStatusBadge(status = st, animatePulse = false)
-                if (s.status == ShipmentStatus.DELIVERED.name && s.pickupDeadlineAt != null) {
-                  Text(
-                    "Odbiór w automacie: ${ZippFormatters.formatPickupCountdown(s.pickupDeadlineAt)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.orangeFg,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                  )
-                }
+                Text(
+                  "Nadaj paczkę z etykietą PDF lub kodem 9 cyfr do napisania na kartonie.",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
               }
-              Icon(
-                Icons.AutoMirrored.Outlined.ArrowForward,
-                contentDescription = "Otwórz śledzenie",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
+              Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
           }
         }
+      } else {
+        itemsIndexed(recent, key = { _, s -> "parcel_${s.trackingNumber}" }) { _, s ->
+          CourierParcelCard(
+            shipment = s,
+            isIncoming = ZippFormatters.isIncomingFor(s, currentUserEmail),
+            onCopyCode = onCopyCode,
+            onOpen = { onTrackSubmit(s.trackingNumber) },
+            modifier = Modifier.fillMaxWidth().widthIn(max = 840.dp),
+          )
+        }
       }
-    }
 
-    // Pricing / Cennik (clean — NO "24h" / "24H" badges!)
-    item(key = "pricing") {
-      ZippEntrance(delayMs = 155) {
+      // Flat clean service pricing list (like DPD / ORLEN Paczka cennik)
+      item(key = "pricing") {
         Column(
           modifier = Modifier.fillMaxWidth().widthIn(max = 840.dp),
-          verticalArrangement = Arrangement.spacedBy(10.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          Text("Cennik i usługi", style = MaterialTheme.typography.titleLarge)
+          Text(
+            "Usługi i ceny",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground,
+          )
           Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(10.dp),
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
           ) {
-            Column(modifier = Modifier.padding(14.dp)) {
+            Column {
               DeliveryMethod.entries.forEachIndexed { idx, method ->
                 val methodIcon = when {
                   method.isExpress -> Icons.Outlined.Bolt
@@ -505,22 +393,17 @@ fun HomeScreen(
                   modifier =
                     Modifier
                       .fillMaxWidth()
-                      .clip(RoundedCornerShape(12.dp))
-                      .zippPressClickable(pressedScale = 0.985f, onClick = onGoCreate)
-                      .padding(horizontal = 6.dp, vertical = 11.dp),
+                      .clickable(onClick = onGoCreate)
+                      .padding(horizontal = 14.dp, vertical = 12.dp),
                   verticalAlignment = Alignment.CenterVertically,
                   horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                  Box(
-                    modifier = Modifier.size(40.dp).background(palette.orangeBg, RoundedCornerShape(11.dp)),
-                    contentAlignment = Alignment.Center,
-                  ) {
-                    Icon(methodIcon, contentDescription = null, tint = ZippOrange, modifier = Modifier.size(20.dp))
-                  }
+                  Icon(methodIcon, contentDescription = null, tint = ZippOrange, modifier = Modifier.size(20.dp))
                   Column(modifier = Modifier.weight(1f)) {
                     Text(
                       method.labelPl,
-                      style = MaterialTheme.typography.titleMedium,
+                      style = MaterialTheme.typography.titleSmall,
+                      fontWeight = FontWeight.SemiBold,
                       color = MaterialTheme.colorScheme.onSurface,
                       maxLines = 1,
                       overflow = TextOverflow.Ellipsis,
@@ -529,221 +412,248 @@ fun HomeScreen(
                       method.etaPl,
                       style = MaterialTheme.typography.bodySmall,
                       color = MaterialTheme.colorScheme.onSurfaceVariant,
-                      maxLines = 2,
+                      maxLines = 1,
                       overflow = TextOverflow.Ellipsis,
                     )
                   }
                   Text(
                     "od ${ZippFormatters.formatPln(method.basePricePln)}",
-                    style = MaterialTheme.typography.titleMedium,
+                    fontFamily = RobotoMono,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
                     color = palette.orangeFg,
                     maxLines = 1,
                     softWrap = false,
                   )
                 }
                 if (idx < DeliveryMethod.entries.lastIndex) {
-                  HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                  HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                 }
               }
             }
           }
         }
       }
-    }
 
-    // 72h Locker Info Card
-    item(key = "locker_footer") {
-      ZippEntrance(delayMs = 185) {
+      item(key = "locker_footer") {
         Surface(
           modifier = Modifier.fillMaxWidth().widthIn(max = 840.dp),
-          shape = RoundedCornerShape(20.dp),
-          color = MaterialTheme.colorScheme.surfaceVariant,
+          shape = RoundedCornerShape(10.dp),
+          color = MaterialTheme.colorScheme.surface,
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         ) {
           Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
           ) {
-            Box(
-              modifier = Modifier.size(40.dp).background(palette.orangeBg, CircleShape),
-              contentAlignment = Alignment.Center,
-            ) {
-              Icon(Icons.Outlined.Schedule, contentDescription = null, tint = ZippOrange, modifier = Modifier.size(20.dp))
-            }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-              Text("72 godziny na odbiór z automatu", style = MaterialTheme.typography.titleMedium)
-              Text(
-                "Czas pozostały do odbioru sprawdzisz zawsze na żywo w zakładce Śledź.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-            }
+            Icon(Icons.Outlined.Schedule, contentDescription = null, tint = palette.warningFg, modifier = Modifier.size(20.dp))
+            Text(
+              "Odbiór w automacie paczkowym: 72 godz. od doręczenia. Czas sprawdzisz na żywo w szczegółach paczki.",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
           }
         }
       }
-    }
 
-    item(key = "bottom_spacer") { Spacer(Modifier.height(16.dp)) }
+      item(key = "bottom_spacer") { Spacer(Modifier.height(10.dp)) }
+    }
   }
 }
 
+/** Signature InPost Mobile / Mój DHL / ORLEN Paczka parcel card with 4dp left status color bar. */
 @Composable
-private fun ActiveSpotlightCard(
+private fun CourierParcelCard(
   shipment: ShipmentEntity,
   isIncoming: Boolean,
   onCopyCode: (String) -> Unit,
   onOpen: () -> Unit,
+  modifier: Modifier = Modifier,
 ) {
   val palette = LocalZippColors.current
-  val reduced = LocalReducedMotion.current
   val status = remember(shipment.status) {
     runCatching { ShipmentStatus.valueOf(shipment.status) }.getOrDefault(ShipmentStatus.CREATED)
   }
-  val progressTarget = (status.stepOrder.toFloat() / 9f).coerceIn(0.08f, 1f)
-  val progress by animateFloatAsState(
-    targetValue = progressTarget,
-    animationSpec = tween(if (reduced) 0 else 450),
-    label = "spotlightProgress",
-  )
+  val (accentFg, _) = statusColors(status)
+  val stageIndex = when {
+    status.stepOrder >= 9 -> 4
+    status.stepOrder >= 7 -> 3
+    status.stepOrder >= 3 -> 2
+    else -> 1
+  }
 
   Surface(
     modifier =
-      Modifier
-        .fillMaxWidth()
-        .widthIn(max = 840.dp)
-        .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMedium))
-        .clip(RoundedCornerShape(20.dp))
-        .zippPressClickable(onClick = onOpen),
-    shape = RoundedCornerShape(20.dp),
+      modifier
+        .clip(RoundedCornerShape(10.dp))
+        .clickable(onClick = onOpen)
+        .testTag("home_shipment_card_${shipment.trackingNumber}"),
+    shape = RoundedCornerShape(10.dp),
     color = MaterialTheme.colorScheme.surface,
-    border = BorderStroke(1.5.dp, ZippOrange.copy(alpha = 0.55f)),
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
   ) {
-    Column {
-      ZippShimmerBar(color = ZippOrange)
-      Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+      // Crisp 4.dp solid status stripe along left edge
+      Box(modifier = Modifier.width(4.dp).fillMaxHeight().background(accentFg))
+      Column(
+        modifier = Modifier.weight(1f).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        Text(
-          if (isIncoming) "ODBIERASZ PRZESYŁKĘ" else "AKTYWNA PRZESYŁKA",
-          style = MaterialTheme.typography.labelSmall,
-          fontWeight = FontWeight.Bold,
-          color = if (isIncoming) palette.infoFg else palette.orangeFg,
-          letterSpacing = 0.6.sp,
-          modifier = Modifier.weight(1f),
-        )
-        ShipmentStatusBadge(status = status, animatePulse = true)
-      }
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-          Text(
-            "${shipment.senderCity} → ${shipment.recipientCity}",
-            style = MaterialTheme.typography.titleLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-          Text(
-            "Nr ${ZippFormatters.groupTracking(shipment.trackingNumber)}",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-        }
-        Icon(
-          Icons.AutoMirrored.Outlined.ArrowForward,
-          contentDescription = "Otwórz szczegóły",
-          tint = ZippOrange,
-        )
-      }
-      LinearProgressIndicator(
-        progress = { progress },
-        modifier = Modifier.fillMaxWidth().height(7.dp),
-        color = ZippOrange,
-        trackColor = MaterialTheme.colorScheme.surfaceVariant,
-        strokeCap = StrokeCap.Round,
-      )
-      val deadline = shipment.pickupDeadlineAt
-      if (shipment.status == ShipmentStatus.DELIVERED.name && deadline != null) {
-        Surface(
-          shape = RoundedCornerShape(10.dp),
-          color = palette.warningBg,
+        Row(
           modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
         ) {
           Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f),
+          ) {
+            Text(
+              if (isIncoming) "ODBIERASZ" else "NADAJESZ",
+              style = MaterialTheme.typography.labelSmall,
+              fontWeight = FontWeight.Bold,
+              fontSize = 10.5.sp,
+              letterSpacing = 0.6.sp,
+              color = if (isIncoming) palette.infoFg else palette.orangeFg,
+            )
+            Text(
+              "· ${shipment.senderCity} → ${shipment.recipientCity}",
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+          Icon(
+            Icons.AutoMirrored.Outlined.ArrowForward,
+            contentDescription = "Otwórz śledzenie",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(16.dp),
+          )
+        }
+
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text(
+            ZippFormatters.groupTracking(shipment.trackingNumber),
+            fontFamily = RobotoMono,
+            fontWeight = FontWeight.Bold,
+            fontSize = 15.sp,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+          )
+          Spacer(Modifier.width(8.dp))
+          ShipmentStatusBadge(status = status)
+        }
+
+        // Flat 4-segment progress bar (like DHL / DPD parcel tracker)
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          for (i in 1..4) {
+            Box(
+              modifier =
+                Modifier
+                  .weight(1f)
+                  .height(4.dp)
+                  .clip(RoundedCornerShape(2.dp))
+                  .background(if (i <= stageIndex) accentFg else MaterialTheme.colorScheme.surfaceVariant)
+            )
+          }
+        }
+
+        val deadline = shipment.pickupDeadlineAt
+        if (shipment.status == ShipmentStatus.DELIVERED.name && deadline != null) {
+          Row(
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(6.dp))
+                .background(palette.warningBg)
+                .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
           ) {
-            Icon(Icons.Outlined.Schedule, contentDescription = null, tint = palette.warningFg, modifier = Modifier.size(16.dp))
+            Icon(Icons.Outlined.Schedule, contentDescription = null, tint = palette.warningFg, modifier = Modifier.size(15.dp))
             Text(
               "Odbiór w automacie: ${ZippFormatters.formatPickupCountdown(deadline)}",
-              style = MaterialTheme.typography.labelMedium,
-              fontWeight = FontWeight.SemiBold,
+              style = MaterialTheme.typography.labelSmall,
+              fontWeight = FontWeight.Bold,
               color = palette.warningFg,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
             )
           }
         }
-      }
-      if (shipment.digitalCode.isNotBlank()) {
-        Surface(
-          shape = RoundedCornerShape(10.dp),
-          color = palette.orangeBg,
-          modifier =
-            Modifier
-              .fillMaxWidth()
-              .clip(RoundedCornerShape(10.dp))
-              .zippPressClickable { onCopyCode(shipment.digitalCode) },
-        ) {
+
+        if (shipment.digitalCode.isNotBlank()) {
           Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(6.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .clickable { onCopyCode(shipment.digitalCode) }
+                .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
           ) {
-            Text(
-              "Kod na paczkę: ${ZippFormatters.groupDigitalCode(shipment.digitalCode)}",
-              style = MaterialTheme.typography.labelLarge,
-              fontWeight = FontWeight.Bold,
-              color = palette.orangeFg,
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+              Text(
+                "KOD:",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+              Text(
+                ZippFormatters.groupDigitalCode(shipment.digitalCode),
+                fontFamily = RobotoMono,
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp,
+                color = MaterialTheme.colorScheme.onSurface,
+              )
+            }
+            Icon(
+              Icons.Outlined.ContentCopy,
+              contentDescription = "Kopiuj kod",
+              tint = palette.orangeFg,
+              modifier = Modifier.size(16.dp),
             )
-            Icon(Icons.Outlined.ContentCopy, contentDescription = "Kopiuj kod", tint = palette.orangeFg, modifier = Modifier.size(16.dp))
           }
         }
       }
-    }
     }
   }
 }
 
 @Composable
-private fun QuickActionTile(
+private fun CompactActionTile(
   icon: ImageVector,
   label: String,
-  highlight: Boolean,
   onClick: () -> Unit,
   tag: String,
   badgeCount: Int = 0,
   modifier: Modifier = Modifier,
 ) {
-  val palette = LocalZippColors.current
   Surface(
-    modifier = modifier.clip(RoundedCornerShape(18.dp)).zippPressClickable(onClick = onClick).testTag(tag),
-    shape = RoundedCornerShape(18.dp),
-    color = if (highlight) ZippOrange else MaterialTheme.colorScheme.surface,
-    border = if (highlight) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+    modifier = modifier.height(48.dp).testTag(tag),
+    onClick = onClick,
+    shape = RoundedCornerShape(8.dp),
+    color = MaterialTheme.colorScheme.surfaceVariant,
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
   ) {
-    Column(
-      modifier = Modifier.padding(vertical = 12.dp, horizontal = 6.dp),
-      horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(6.dp),
+    Row(
+      modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.Center,
     ) {
       BadgedBox(
         badge = {
@@ -754,34 +664,49 @@ private fun QuickActionTile(
           }
         }
       ) {
-        Box(
-          modifier =
-            Modifier
-              .size(36.dp)
-              .background(
-                if (highlight) Color.White.copy(alpha = 0.22f) else palette.orangeBg,
-                CircleShape,
-              ),
-          contentAlignment = Alignment.Center,
-        ) {
-          Icon(
-            icon,
-            contentDescription = label,
-            tint = if (highlight) Color.White else ZippOrange,
-            modifier = Modifier.size(19.dp),
-          )
-        }
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(17.dp))
       }
+      Spacer(Modifier.width(5.dp))
       Text(
         label,
         style = MaterialTheme.typography.labelMedium,
         fontWeight = FontWeight.SemiBold,
-        color = if (highlight) Color.White else MaterialTheme.colorScheme.onSurface,
-        textAlign = TextAlign.Center,
+        color = MaterialTheme.colorScheme.onSurface,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
     }
+  }
+}
+
+@Composable
+private fun StatCell(
+  count: Int,
+  label: String,
+  accentColor: Color,
+  modifier: Modifier = Modifier,
+) {
+  Column(
+    modifier = modifier.padding(vertical = 10.dp, horizontal = 6.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(2.dp),
+  ) {
+    Text(
+      "$count",
+      fontFamily = RobotoMono,
+      fontWeight = FontWeight.Bold,
+      fontSize = 18.sp,
+      color = accentColor,
+      maxLines = 1,
+    )
+    Text(
+      label,
+      style = MaterialTheme.typography.labelSmall,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+      textAlign = TextAlign.Center,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
   }
 }
 
@@ -800,22 +725,18 @@ private fun QuickTrackBar(
     OutlinedTextField(
       value = trackingQuery,
       onValueChange = { trackingQuery = it },
-      placeholder = { Text("Numer przesyłki", color = Color(0xFF667085)) },
+      placeholder = { Text("Wpisz numer przesyłki") },
       leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
       singleLine = true,
       colors =
         OutlinedTextFieldDefaults.colors(
-          focusedContainerColor = Color.White,
-          unfocusedContainerColor = Color.White,
-          focusedTextColor = ZippInk,
-          unfocusedTextColor = ZippInk,
+          focusedContainerColor = MaterialTheme.colorScheme.background,
+          unfocusedContainerColor = MaterialTheme.colorScheme.background,
           focusedBorderColor = ZippOrange,
-          unfocusedBorderColor = Color.Transparent,
-          focusedLeadingIconColor = ZippOrange,
-          unfocusedLeadingIconColor = Color(0xFF667085),
+          unfocusedBorderColor = MaterialTheme.colorScheme.outline,
           cursorColor = ZippOrange,
         ),
-      shape = RoundedCornerShape(14.dp),
+      shape = RoundedCornerShape(8.dp),
       modifier = Modifier.weight(1f).testTag("home_track_input"),
     )
     Button(
@@ -823,57 +744,15 @@ private fun QuickTrackBar(
         val target = trackingQuery.trim()
         if (target.isNotBlank()) onTrackSubmit(target) else onGoTrack()
       },
-      shape = RoundedCornerShape(14.dp),
-      colors = ButtonDefaults.buttonColors(containerColor = ZippOrange, contentColor = Color.White),
-      modifier = Modifier.height(54.dp).testTag("home_track_button"),
+      shape = RoundedCornerShape(8.dp),
+      colors = ButtonDefaults.buttonColors(
+        containerColor = MaterialTheme.colorScheme.onSurface,
+        contentColor = MaterialTheme.colorScheme.surface,
+      ),
+      elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
+      modifier = Modifier.height(52.dp).testTag("home_track_button"),
     ) {
-      Text("Śledź")
-    }
-  }
-}
-
-@Composable
-private fun MetricPill(
-  count: Int,
-  label: String,
-  icon: ImageVector,
-  onClick: () -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  val palette = LocalZippColors.current
-  val reduced = LocalReducedMotion.current
-  val animatedCount by animateIntAsState(
-    targetValue = count,
-    animationSpec = tween(if (reduced) 0 else 280),
-    label = "metricCount",
-  )
-  Surface(
-    modifier = modifier.clip(RoundedCornerShape(18.dp)).zippPressClickable(onClick = onClick),
-    shape = RoundedCornerShape(18.dp),
-    color = MaterialTheme.colorScheme.surface,
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-  ) {
-    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-      Box(
-        modifier = Modifier.size(32.dp).background(palette.orangeBg, CircleShape),
-        contentAlignment = Alignment.Center,
-      ) {
-        Icon(icon, contentDescription = null, tint = ZippOrange, modifier = Modifier.size(16.dp))
-      }
-      Text(
-        "$animatedCount",
-        style = MaterialTheme.typography.titleLarge,
-        color = MaterialTheme.colorScheme.onSurface,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
-      Text(
-        label,
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
+      Text("Szukaj", fontWeight = FontWeight.Bold)
     }
   }
 }

@@ -56,14 +56,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.auth.EmailOtpClient
 import com.example.ui.components.ZippAnimatedReveal
+import com.example.ui.theme.LocalZippColors
 import com.example.ui.theme.ZippOrange
 import com.example.util.ZippFormatters
 import kotlinx.coroutines.launch
-
-private val EmailCardBg = Color(0xFF10151F)
-private val EmailFieldBg = Color(0xFF0A0D12)
-private val EmailCardBorder = Color(0xFF2B3240)
-private val EmailHintColor = Color(0xFF98A2B3)
 
 private const val MIN_PASSWORD_LENGTH = 8
 
@@ -86,6 +82,7 @@ fun EmailAuthCard(
   modifier: Modifier = Modifier,
 ) {
   val scope = rememberCoroutineScope()
+  val palette = LocalZippColors.current
 
   var mode by remember { mutableStateOf(EmailAuthMode.LOGIN) }
   var regStep by remember { mutableStateOf(EmailRegisterStep.ENTER_EMAIL) }
@@ -110,9 +107,9 @@ fun EmailAuthCard(
   }
 
   Surface(
-    shape = RoundedCornerShape(18.dp),
-    color = EmailCardBg,
-    border = BorderStroke(1.dp, EmailCardBorder),
+    shape = RoundedCornerShape(12.dp),
+    color = MaterialTheme.colorScheme.surface,
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
     modifier =
       modifier
         .fillMaxWidth()
@@ -127,9 +124,9 @@ fun EmailAuthCard(
         modifier =
           Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(999.dp))
-            .background(EmailFieldBg)
-            .padding(4.dp),
+            .clip(RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
       ) {
         ModeSegmentButton(
@@ -170,7 +167,7 @@ fun EmailAuthCard(
           Text(
             text = "Logowanie adresem e-mail i hasłem",
             style = MaterialTheme.typography.labelLarge,
-            color = Color.White,
+            color = MaterialTheme.colorScheme.onSurface,
             fontWeight = FontWeight.SemiBold,
           )
         }
@@ -181,10 +178,10 @@ fun EmailAuthCard(
             emailInput = it
             clearNotice()
           },
-          placeholder = { Text("Adres e-mail", color = EmailHintColor) },
+          placeholder = { Text("Adres e-mail", color = MaterialTheme.colorScheme.onSurfaceVariant) },
           singleLine = true,
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-          shape = RoundedCornerShape(12.dp),
+          shape = RoundedCornerShape(8.dp),
           colors = authTextFieldColors(),
           modifier = Modifier.fillMaxWidth().testTag("onboarding_login_email_input"),
         )
@@ -195,7 +192,7 @@ fun EmailAuthCard(
             loginPassword = it
             clearNotice()
           },
-          placeholder = { Text("Hasło", color = EmailHintColor) },
+          placeholder = { Text("Hasło", color = MaterialTheme.colorScheme.onSurfaceVariant) },
           singleLine = true,
           visualTransformation =
             if (loginPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
@@ -206,11 +203,11 @@ fun EmailAuthCard(
                 imageVector =
                   if (loginPasswordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
                 contentDescription = if (loginPasswordVisible) "Ukryj hasło" else "Pokaż hasło",
-                tint = EmailHintColor,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
               )
             }
           },
-          shape = RoundedCornerShape(12.dp),
+          shape = RoundedCornerShape(8.dp),
           colors = authTextFieldColors(),
           modifier = Modifier.fillMaxWidth().testTag("onboarding_login_password_input"),
         )
@@ -242,7 +239,7 @@ fun EmailAuthCard(
               isBusy = false
             }
           },
-          shape = RoundedCornerShape(999.dp),
+          shape = RoundedCornerShape(8.dp),
           colors =
             ButtonDefaults.buttonColors(
               containerColor = ZippOrange,
@@ -293,7 +290,7 @@ fun EmailAuthCard(
           Text(
             text = "Nowe konto e-mail",
             style = MaterialTheme.typography.labelLarge,
-            color = Color.White,
+            color = MaterialTheme.colorScheme.onSurface,
             fontWeight = FontWeight.SemiBold,
           )
         }
@@ -305,7 +302,7 @@ fun EmailAuthCard(
             Text(
               text = "Po wpisaniu adresu wyślemy kod 6-cyfrowy, a po jego potwierdzeniu ustawisz i potwierdzisz swoje hasło.",
               style = MaterialTheme.typography.bodySmall,
-              color = EmailHintColor,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             OutlinedTextField(
               value = emailInput,
@@ -313,10 +310,10 @@ fun EmailAuthCard(
                 emailInput = it
                 clearNotice()
               },
-              placeholder = { Text("Adres e-mail (np. wp.pl, onet.pl, o2.pl)", color = EmailHintColor) },
+              placeholder = { Text("Adres e-mail (np. wp.pl, onet.pl, o2.pl)", color = MaterialTheme.colorScheme.onSurfaceVariant) },
               singleLine = true,
               keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-              shape = RoundedCornerShape(12.dp),
+              shape = RoundedCornerShape(8.dp),
               colors = authTextFieldColors(),
               modifier = Modifier.fillMaxWidth().testTag("onboarding_email_otp_input"),
             )
@@ -350,9 +347,9 @@ fun EmailAuthCard(
                   isBusy = false
                 }
               },
-              shape = RoundedCornerShape(999.dp),
-              border = BorderStroke(1.dp, EmailCardBorder),
-              colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+              shape = RoundedCornerShape(8.dp),
+              border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+              colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
               modifier = Modifier.fillMaxWidth().height(50.dp).testTag("onboarding_send_otp_button"),
             ) {
               Text(if (isBusy) "Wysyłanie..." else "Wyślij kod weryfikacyjny")
@@ -363,7 +360,7 @@ fun EmailAuthCard(
             Text(
               text = "Wpisz 6-cyfrowy kod wysłany na ${emailInput.trim().lowercase()}.",
               style = MaterialTheme.typography.bodySmall,
-              color = EmailHintColor,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             OutlinedTextField(
               value = otpCodeInput,
@@ -371,10 +368,10 @@ fun EmailAuthCard(
                 otpCodeInput = raw.filter { it.isDigit() }.take(6)
                 clearNotice()
               },
-              placeholder = { Text("Kod 6-cyfrowy", color = EmailHintColor) },
+              placeholder = { Text("Kod 6-cyfrowy", color = MaterialTheme.colorScheme.onSurfaceVariant) },
               singleLine = true,
               keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-              shape = RoundedCornerShape(12.dp),
+              shape = RoundedCornerShape(8.dp),
               colors = authTextFieldColors(),
               modifier = Modifier.fillMaxWidth().testTag("onboarding_otp_code_input"),
             )
@@ -406,7 +403,7 @@ fun EmailAuthCard(
                   isBusy = false
                 }
               },
-              shape = RoundedCornerShape(999.dp),
+              shape = RoundedCornerShape(8.dp),
               colors = ButtonDefaults.buttonColors(containerColor = ZippOrange, contentColor = Color.White),
               modifier = Modifier.fillMaxWidth().height(50.dp).testTag("onboarding_verify_otp_button"),
             ) {
@@ -421,7 +418,11 @@ fun EmailAuthCard(
                 },
                 modifier = Modifier.testTag("onboarding_change_email_button"),
               ) {
-                Text("Zmień adres e-mail", color = EmailHintColor, style = MaterialTheme.typography.bodySmall)
+                Text(
+                  "Zmień adres e-mail",
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  style = MaterialTheme.typography.bodySmall,
+                )
               }
             }
           }
@@ -430,7 +431,7 @@ fun EmailAuthCard(
             Text(
               text = "Ustaw hasło do konta ${emailInput.trim().lowercase()} (minimum $MIN_PASSWORD_LENGTH znaków).",
               style = MaterialTheme.typography.bodySmall,
-              color = EmailHintColor,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             OutlinedTextField(
               value = regPassword,
@@ -438,7 +439,7 @@ fun EmailAuthCard(
                 regPassword = it
                 clearNotice()
               },
-              placeholder = { Text("Wymyśl hasło", color = EmailHintColor) },
+              placeholder = { Text("Wymyśl hasło", color = MaterialTheme.colorScheme.onSurfaceVariant) },
               singleLine = true,
               visualTransformation =
                 if (regPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
@@ -449,11 +450,11 @@ fun EmailAuthCard(
                     imageVector =
                       if (regPasswordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
                     contentDescription = if (regPasswordVisible) "Ukryj hasło" else "Pokaż hasło",
-                    tint = EmailHintColor,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 }
               },
-              shape = RoundedCornerShape(12.dp),
+              shape = RoundedCornerShape(8.dp),
               colors = authTextFieldColors(),
               modifier = Modifier.fillMaxWidth().testTag("onboarding_reg_password_input"),
             )
@@ -463,7 +464,7 @@ fun EmailAuthCard(
                 regPasswordConfirm = it
                 clearNotice()
               },
-              placeholder = { Text("Potwierdź hasło", color = EmailHintColor) },
+              placeholder = { Text("Potwierdź hasło", color = MaterialTheme.colorScheme.onSurfaceVariant) },
               singleLine = true,
               visualTransformation =
                 if (regConfirmVisible) VisualTransformation.None else PasswordVisualTransformation(),
@@ -475,18 +476,18 @@ fun EmailAuthCard(
                       if (regConfirmVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
                     contentDescription =
                       if (regConfirmVisible) "Ukryj potwierdzenie hasła" else "Pokaż potwierdzenie hasła",
-                    tint = EmailHintColor,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 }
               },
               isError = regPasswordConfirm.isNotEmpty() && regPasswordConfirm != regPassword,
               supportingText =
                 if (regPasswordConfirm.isNotEmpty() && regPasswordConfirm != regPassword) {
-                  { Text("Hasła nie są identyczne.", color = Color(0xFFFECDCA)) }
+                  { Text("Hasła nie są identyczne.", color = palette.dangerFg) }
                 } else {
                   null
                 },
-              shape = RoundedCornerShape(12.dp),
+              shape = RoundedCornerShape(8.dp),
               colors = authTextFieldColors(),
               modifier = Modifier.fillMaxWidth().testTag("onboarding_reg_password_confirm_input"),
             )
@@ -529,7 +530,7 @@ fun EmailAuthCard(
                   isBusy = false
                 }
               },
-              shape = RoundedCornerShape(999.dp),
+              shape = RoundedCornerShape(8.dp),
               colors = ButtonDefaults.buttonColors(containerColor = ZippOrange, contentColor = Color.White),
               modifier = Modifier.fillMaxWidth().height(50.dp).testTag("onboarding_complete_reg_button"),
             ) {
@@ -557,11 +558,11 @@ fun EmailAuthCard(
       }
 
       ZippAnimatedReveal(visible = noticeText != null) {
-        val bg = if (isSuccessNotice) Color(0xFF0E2B1E) else Color(0xFF2D210B)
-        val border = if (isSuccessNotice) Color(0xFF1F7A4D) else Color(0xFF93370D)
-        val textCol = if (isSuccessNotice) Color(0xFFA6F4C5) else Color(0xFFFDE68A)
+        val bg = if (isSuccessNotice) palette.successBg else palette.warningBg
+        val border = if (isSuccessNotice) palette.successFg.copy(alpha = 0.45f) else palette.warningFg.copy(alpha = 0.45f)
+        val textCol = if (isSuccessNotice) palette.successFg else palette.warningFg
         Surface(
-          shape = RoundedCornerShape(10.dp),
+          shape = RoundedCornerShape(8.dp),
           color = bg,
           border = BorderStroke(1.dp, border),
           modifier = Modifier.fillMaxWidth(),
@@ -592,7 +593,7 @@ private fun ModeSegmentButton(
     modifier =
       modifier
         .height(48.dp)
-        .clip(RoundedCornerShape(999.dp))
+        .clip(RoundedCornerShape(6.dp))
         .background(if (selected) ZippOrange else Color.Transparent)
         .clickable(enabled = enabled, onClick = onClick),
   ) {
@@ -600,7 +601,7 @@ private fun ModeSegmentButton(
       text = label,
       style = MaterialTheme.typography.labelLarge,
       fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-      color = if (selected) Color.White else EmailHintColor,
+      color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
       maxLines = 1,
     )
   }
@@ -608,6 +609,7 @@ private fun ModeSegmentButton(
 
 @Composable
 private fun RegistrationStepper(currentStep: EmailRegisterStep) {
+  val palette = LocalZippColors.current
   val steps =
     listOf(
       EmailRegisterStep.ENTER_EMAIL to "1. E-mail",
@@ -637,8 +639,8 @@ private fun RegistrationStepper(currentStep: EmailRegisterStep) {
               .background(
                 when {
                   active -> ZippOrange
-                  done -> Color(0xFF6CE9A6)
-                  else -> EmailCardBorder
+                  done -> palette.successFg
+                  else -> MaterialTheme.colorScheme.outline
                 }
               )
         )
@@ -649,9 +651,9 @@ private fun RegistrationStepper(currentStep: EmailRegisterStep) {
           fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
           color =
             when {
-              active -> Color.White
-              done -> Color(0xFF6CE9A6)
-              else -> EmailHintColor
+              active -> MaterialTheme.colorScheme.onSurface
+              done -> palette.successFg
+              else -> MaterialTheme.colorScheme.onSurfaceVariant
             },
           maxLines = 1,
         )
@@ -663,12 +665,12 @@ private fun RegistrationStepper(currentStep: EmailRegisterStep) {
 @Composable
 private fun authTextFieldColors() =
   OutlinedTextFieldDefaults.colors(
-    focusedContainerColor = EmailFieldBg,
-    unfocusedContainerColor = EmailFieldBg,
-    focusedTextColor = Color.White,
-    unfocusedTextColor = Color.White,
+    focusedContainerColor = MaterialTheme.colorScheme.background,
+    unfocusedContainerColor = MaterialTheme.colorScheme.background,
+    focusedTextColor = MaterialTheme.colorScheme.onSurface,
+    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
     focusedBorderColor = ZippOrange,
-    unfocusedBorderColor = EmailCardBorder,
-    errorBorderColor = Color(0xFFF04438),
+    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+    errorBorderColor = LocalZippColors.current.dangerFg,
     cursorColor = ZippOrange,
   )

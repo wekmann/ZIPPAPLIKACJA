@@ -99,6 +99,7 @@ import com.example.ui.components.ZippEntrance
 import com.example.ui.components.ZippLabelPreviewCard
 import com.example.ui.theme.LocalReducedMotion
 import com.example.ui.theme.LocalZippColors
+import com.example.ui.theme.RobotoMono
 import com.example.ui.theme.ZippOrange
 import com.example.util.ZippFormatters
 import kotlinx.coroutines.delay
@@ -266,11 +267,11 @@ fun TrackingScreen(
                 .fillMaxWidth()
                 .widthIn(max = 840.dp)
                 .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)),
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(10.dp),
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
           ) {
-            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
               val isIncoming = ZippFormatters.isIncomingFor(shipment, currentUserEmail)
               Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -279,21 +280,22 @@ fun TrackingScreen(
               ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                   Surface(
-                    shape = RoundedCornerShape(6.dp),
+                    shape = RoundedCornerShape(4.dp),
                     color = if (isIncoming) palette.infoBg else palette.orangeBg,
                   ) {
                     Text(
-                      if (isIncoming) "Odbierasz paczkę" else "Nadana przez Ciebie",
+                      if (isIncoming) "ODBIERASZ PACZKĘ" else "NADANA PRZEZ CIEBIE",
                       style = MaterialTheme.typography.labelSmall,
                       fontWeight = FontWeight.Bold,
                       color = if (isIncoming) palette.infoFg else palette.orangeFg,
-                      modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                      modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
                     )
                   }
                   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                       ZippFormatters.groupTracking(shipment.trackingNumber),
-                      style = MaterialTheme.typography.headlineSmall,
+                      fontFamily = RobotoMono,
+                      style = MaterialTheme.typography.titleLarge,
                       fontWeight = FontWeight.Bold,
                       maxLines = 1,
                       overflow = TextOverflow.Ellipsis,
@@ -496,7 +498,7 @@ fun TrackingScreen(
                 .fillMaxWidth()
                 .widthIn(max = 840.dp)
                 .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)),
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(10.dp),
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
           ) {
@@ -590,7 +592,7 @@ fun TrackingScreen(
         ZippEntrance(delayMs = 100) {
           Surface(
             modifier = Modifier.fillMaxWidth().widthIn(max = 840.dp),
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(10.dp),
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
           ) {
@@ -621,46 +623,26 @@ private val MILESTONES = listOf(
 )
 
 @Composable
-private fun DeliveryMilestoneStrip(status: ShipmentStatus, reduced: Boolean) {
+private fun DeliveryMilestoneStrip(status: ShipmentStatus, @Suppress("UNUSED_PARAMETER") reduced: Boolean) {
   val palette = LocalZippColors.current
   val currentOrder = status.stepOrder
-  val fillTarget = (currentOrder.toFloat() / 9f).coerceIn(0.06f, 1f)
-  val fill by animateFloatAsState(
-    targetValue = fillTarget,
-    animationSpec = tween(if (reduced) 0 else 450),
-    label = "milestoneFill",
-  )
 
-  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+  Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
       MILESTONES.forEach { m ->
         val reached = currentOrder >= m.minOrder
-        val dotColor by animateColorAsState(
-          targetValue = if (reached) ZippOrange else MaterialTheme.colorScheme.surfaceVariant,
-          animationSpec = tween(if (reduced) 0 else 220),
-          label = "milestoneDot",
-        )
-        val iconScale by animateFloatAsState(
-          targetValue = if (reached) 1.06f else 0.94f,
-          animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-          label = "milestoneScale",
-        )
-        val iconTint = if (reached) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(
+          modifier = Modifier.weight(1f),
+          verticalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
           Box(
             modifier =
               Modifier
-                .size(34.dp)
-                .graphicsLayer {
-                  scaleX = iconScale
-                  scaleY = iconScale
-                }
-                .clip(CircleShape)
-                .background(dotColor),
-            contentAlignment = Alignment.Center,
-          ) {
-            Icon(m.icon, contentDescription = m.label, tint = iconTint, modifier = Modifier.size(18.dp))
-          }
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(if (reached) ZippOrange else MaterialTheme.colorScheme.surfaceVariant)
+          )
           Text(
             m.label,
             style = MaterialTheme.typography.labelSmall,
@@ -668,18 +650,11 @@ private fun DeliveryMilestoneStrip(status: ShipmentStatus, reduced: Boolean) {
             color = if (reached) palette.orangeFg else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
+            textAlign = TextAlign.Start,
           )
         }
       }
     }
-    LinearProgressIndicator(
-      progress = { fill },
-      modifier = Modifier.fillMaxWidth().height(7.dp),
-      color = ZippOrange,
-      trackColor = MaterialTheme.colorScheme.surfaceVariant,
-      strokeCap = StrokeCap.Round,
-    )
   }
 }
 
