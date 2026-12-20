@@ -29,7 +29,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Button
@@ -90,7 +89,6 @@ private val AuthHintColor = Color(0xFF8B93A3)
 fun OnboardingAuthScreen(
   onAuthSuccess: (FirebaseUser) -> Unit,
   onEmailAuthenticated: (email: String) -> Unit,
-  onOpenStaffPortal: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
@@ -436,22 +434,7 @@ fun OnboardingAuthScreen(
           textAlign = TextAlign.Center,
         )
 
-        OutlinedButton(
-          onClick = onOpenStaffPortal,
-          shape = RoundedCornerShape(999.dp),
-          border = BorderStroke(1.dp, AuthCardBorder),
-          colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-          modifier = Modifier.fillMaxWidth().height(50.dp).testTag("onboarding_staff_portal_button"),
-        ) {
-          Icon(
-            Icons.Outlined.AdminPanelSettings,
-            contentDescription = null,
-            tint = ZippOrange,
-            modifier = Modifier.size(18.dp),
-          )
-          Spacer(Modifier.width(8.dp))
-          Text("Panel Pracownika / Admina", fontWeight = FontWeight.SemiBold)
-        }
+
       }
     }
   }

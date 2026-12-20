@@ -4,8 +4,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#FF5B1F" />
-  <title>Zipp Kurier — Pobierz aplikację (Android &amp; iOS)</title>
-  <meta name="description" content="Pobierz najnowszą aplikację Zipp Kurier (ZippKurier.apk, pakiet pl.zipp.kurier.app) na Androida lub iOS. Nadawanie w 60 sekund, etykiety 100x150 mm, kod 9 cyfr i Panel Pracownika / Admina." />
+  <title>Zipp — Pobierz aplikację (Android &amp; iOS)</title>
+  <meta name="description" content="Pobierz najnowszą aplikację Zipp (Zipp.apk) na Androida lub iOS. Nadawanie w 60 sekund, etykiety 100x150 mm oraz cyfrowy kod 9 cyfr." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Roboto+Mono:wght@500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -130,20 +130,7 @@
       cursor: pointer;
     }
 
-    .portal-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 8px 14px;
-      min-height: 40px;
-      border-radius: 999px;
-      background: var(--orange-soft);
-      border: 1px solid rgba(255, 91, 31, 0.35);
-      color: var(--orange-dark);
-      text-decoration: none;
-      font-size: 13px;
-      font-weight: 700;
-    }
+
 
     /* Hero App Layout */
     .hero-grid {
@@ -478,14 +465,13 @@
           </svg>
         </div>
         <div>
-          <div class="brand-name">Zipp Kurier</div>
+          <div class="brand-name">Zipp</div>
           <div class="brand-sub">Przesyłki z prędkością miasta</div>
         </div>
       </div>
 
       <div class="top-actions">
         <button type="button" class="theme-btn" id="theme-toggle-btn">Motyw: Jasny</button>
-        <a class="portal-pill" href="./panel">Panel Pracownika / Admina</a>
       </div>
     </header>
 
@@ -496,12 +482,12 @@
         <div class="app-card-body">
           <div class="badge-row">
             <span class="status-pill" id="os-detected-label">Gotowa do pobrania</span>
-            <span class="pkg-pill">Nowy ID: pl.zipp.kurier.app</span>
+            <span class="pkg-pill">pl.zipp.kurier.app</span>
           </div>
 
-          <h1>Zainstaluj nową aplikację Zipp Kurier</h1>
+          <h1>Zainstaluj aplikację Zipp</h1>
           <p class="lead">
-            Nowy pakiet <strong>ZippKurier.apk</strong> ma zmienioną nazwę i identyfikator — instaluje się czysto bez konfliktu ze starszą wersją i łączy z tą samą bazą danych w chmurze.
+            Nowa paczka <strong>Zipp.apk</strong> ma niezależny identyfikator — instaluje się czysto bez konfliktu ze starszą wersją i synchronizuje Twoje przesyłki w chmurze.
           </p>
 
           <div class="platform-tabs" role="tablist" aria-label="Wybierz system">
@@ -514,7 +500,7 @@
             <div class="meta-grid">
               <div class="meta-item">
                 <span class="meta-label">Plik</span>
-                <span class="meta-val">ZippKurier.apk</span>
+                <span class="meta-val">Zipp.apk</span>
               </div>
               <div class="meta-item">
                 <span class="meta-label">Wersja</span>
@@ -526,16 +512,16 @@
               </div>
             </div>
 
-            <a id="download-btn" class="download-btn" href="./ZippKurier.apk" download="ZippKurier.apk">
+            <a id="download-btn" class="download-btn" href="./Zipp.apk" download="Zipp.apk">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                 <path d="M12 3V15M12 15L7 10M12 15L17 10" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
                 <path d="M4 17V19C4 20.1 4.9 21 6 21H18C19.1 21 20 20.1 20 19V17" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" />
               </svg>
-              <span id="btn-label">Pobierz ZippKurier.apk na Androida</span>
+              <span id="btn-label">Pobierz Zipp.apk na Androida</span>
             </a>
 
             <div class="notes-box" id="release-notes">
-              Nowy identyfikator pakietu (pl.zipp.kurier.app), wbudowany Panel Pracownika i Admina (role łączone Sortownia + Kurier, baza paczek, usuwanie), motywy Jasny/Ciemny oraz etykiety 100×150 mm.
+              Nowe wydanie Zipp: szybkie nadawanie paczek i kopert, śledzenie na żywo, logowanie Google z synchronizacją, motywy Jasny/Ciemny oraz etykiety PDF 100×150 mm.
             </div>
           </div>
 
@@ -543,26 +529,21 @@
           <div id="panel-ios" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
             <div class="ios-box">
               <strong>Zipp na iPhone / iPad (iOS)</strong>
-              <span>iOS nie otwiera plików .apk bezpośrednio. Pobierz plik konfiguracyjny skrótu aplikacji <strong>ZippKurier-iOS.mobileconfig</strong> na ekran główny lub otwórz Panel Pracownika w Safari.</span>
+              <span>iOS nie otwiera plików .apk bezpośrednio. Pobierz plik konfiguracyjny skrótu aplikacji <strong>Zipp-iOS.mobileconfig</strong> na ekran główny.</span>
             </div>
 
             <button type="button" id="download-ios-profile-btn" class="download-btn">
               <span>Pobierz Zipp na iOS (.mobileconfig)</span>
             </button>
 
-            <a id="download-btn-ios-fallback" class="outline-btn" href="./ZippKurier.apk" download="ZippKurier.apk">
-              <span>Pobierz także ZippKurier.apk (dla Androida)</span>
+            <a id="download-btn-ios-fallback" class="outline-btn" href="./Zipp.apk" download="Zipp.apk">
+              <span>Pobierz także Zipp.apk (dla Androida)</span>
             </a>
           </div>
 
-          <div class="secondary-row">
-            <button type="button" class="outline-btn" id="copy-link-btn">
-              <span id="copy-link-label">Kopiuj link strony</span>
-            </button>
-            <a class="outline-btn" href="./panel">
-              <span>Otwórz Panel Web</span>
-            </a>
-          </div>
+          <button type="button" class="outline-btn" id="copy-link-btn" style="width:100%;">
+            <span id="copy-link-label">Kopiuj link strony</span>
+          </button>
 
           <p class="hint-line" id="updated-at">Aktualizacja: __BUILD_DATE__</p>
         </div>
@@ -617,7 +598,7 @@
           <div class="steps-list">
             <div class="step-item">
               <div class="step-num">1</div>
-              <div style="font-size:13px;">Kliknij <strong>Pobierz ZippKurier.apk</strong> powyżej i otwórz pobrany plik.</div>
+              <div style="font-size:13px;">Kliknij <strong>Pobierz Zipp.apk</strong> powyżej i otwórz pobrany plik.</div>
             </div>
             <div class="step-item">
               <div class="step-num">2</div>
@@ -625,7 +606,7 @@
             </div>
             <div class="step-item">
               <div class="step-num">3</div>
-              <div style="font-size:13px;">Zarówno ta aplikacja, jak i <strong>Panel Web (/panel)</strong> korzystają z tej samej bazy przesyłek w chmurze.</div>
+              <div style="font-size:13px;">Zaloguj się kontem Google, aby wszystkie Twoje przesyłki synchronizowały się między telefonami.</div>
             </div>
           </div>
         </div>
@@ -644,20 +625,20 @@
         <div class="feat-desc">Gotowy dokument PDF z kodem Code-128 i QR albo 9-cyfrowa etykieta cyfrowa bez użycia drukarki.</div>
       </article>
       <article class="feature-card">
-        <span class="feat-tag">Panel Pracownika / Admina</span>
-        <div class="feat-title">W aplikacji i przez przeglądarkę</div>
-        <div class="feat-desc">Pierwsze logowanie Admina z pustym hasłem, łączone role Kurier + Sortownia, podgląd etykiet, zmiana statusów i usuwanie paczek.</div>
+        <span class="feat-tag">Śledzenie na żywo</span>
+        <div class="feat-title">Powiadomienia o każdej paczce</div>
+        <div class="feat-desc">Oś czasu statusów przesyłek, automatyczne powiadomienia o odbiorze i synchronizacja między nadawcą a odbiorcą.</div>
       </article>
     </section>
 
     <footer class="footer">
-      Zipp Kurier · pakiet <span style="font-family:'Roboto Mono',monospace;">pl.zipp.kurier.app</span> · repozytorium <strong>wekmann/zippaplikacja</strong>
+      Zipp · pakiet <span style="font-family:'Roboto Mono',monospace;">pl.zipp.kurier.app</span> · repozytorium <strong>wekmann/zippaplikacja</strong>
     </footer>
   </main>
 
   <script>
     (function () {
-      var FALLBACK_APK = "https://github.com/wekmann/zippaplikacja/releases/download/latest/ZippKurier.apk";
+      var FALLBACK_APK = "https://github.com/wekmann/zippaplikacja/releases/download/latest/Zipp.apk";
       var WEB_APP_URL = window.location.origin + "/";
 
       var htmlEl = document.documentElement;
@@ -721,9 +702,9 @@
             '  <key>PayloadContent</key>\n  <array>\n    <dict>\n' +
             '      <key>FullScreen</key>\n      <true/>\n' +
             '      <key>IsRemovable</key>\n      <true/>\n' +
-            '      <key>Label</key>\n      <string>Zipp Kurier</string>\n' +
-            '      <key>PayloadDescription</key>\n      <string>Dodaje skrót Zipp Kurier do ekranu początkowego iPhone</string>\n' +
-            '      <key>PayloadDisplayName</key>\n      <string>Zipp Kurier WebApp</string>\n' +
+            '      <key>Label</key>\n      <string>Zipp</string>\n' +
+            '      <key>PayloadDescription</key>\n      <string>Dodaje skrót Zipp do ekranu początkowego iPhone</string>\n' +
+            '      <key>PayloadDisplayName</key>\n      <string>Zipp WebApp</string>\n' +
             '      <key>PayloadIdentifier</key>\n      <string>pl.zipp.kurier.webclip.v1</string>\n' +
             '      <key>PayloadType</key>\n      <string>com.apple.webClip.managed</string>\n' +
             '      <key>PayloadUUID</key>\n      <string>3F2B6B18-7F2B-4E1C-A091-11A2B3C4D5E6</string>\n' +
@@ -732,9 +713,9 @@
             '      <key>URL</key>\n      <string>' + WEB_APP_URL + '</string>\n' +
             '    </dict>\n  </array>\n' +
             '  <key>PayloadDescription</key>\n  <string>Skrót aplikacji kurierskiej Zipp dla iOS</string>\n' +
-            '  <key>PayloadDisplayName</key>\n  <string>Zipp Kurier (iOS)</string>\n' +
+            '  <key>PayloadDisplayName</key>\n  <string>Zipp (iOS)</string>\n' +
             '  <key>PayloadIdentifier</key>\n  <string>pl.zipp.kurier.profile.ios</string>\n' +
-            '  <key>PayloadOrganization</key>\n  <string>Zipp Kurier</string>\n' +
+            '  <key>PayloadOrganization</key>\n  <string>Zipp</string>\n' +
             '  <key>PayloadRemovalDisallowed</key>\n  <false/>\n' +
             '  <key>PayloadType</key>\n  <string>Configuration</string>\n' +
             '  <key>PayloadUUID</key>\n  <string>9A4C8D20-1E3A-45B2-89C1-77D8E9F0A1B2</string>\n' +
@@ -744,7 +725,7 @@
           var url = URL.createObjectURL(blob);
           var a = document.createElement("a");
           a.href = url;
-          a.download = "ZippKurier-iOS.mobileconfig";
+          a.download = "Zipp-iOS.mobileconfig";
           document.body.appendChild(a);
           a.click();
           document.body.removeChild(a);
@@ -777,11 +758,11 @@
         if (data.notes && notesEl) notesEl.textContent = data.notes;
         if (data.builtAt && updatedEl) updatedEl.textContent = "Ostatnia aktualizacja: " + data.builtAt;
         if (data.versionName && btnLabel) {
-          btnLabel.textContent = "Pobierz ZippKurier.apk v" + data.versionName;
+          btnLabel.textContent = "Pobierz Zipp.apk v" + data.versionName;
         }
       }
 
-      fetch("./ZippKurier.apk", { method: "HEAD" })
+      fetch("./Zipp.apk", { method: "HEAD" })
         .then(function (headResp) {
           if (!headResp.ok) {
             if (btnEl) btnEl.href = FALLBACK_APK;

@@ -32,7 +32,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
-import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.Download
@@ -112,7 +111,6 @@ fun AccountScreen(
   onCheckUpdates: () -> Unit = {},
   onDownloadUpdate: (RemoteAppUpdate) -> Unit = {},
   onOpenDownloadSite: () -> Unit = {},
-  onOpenStaffPortal: () -> Unit = {},
   onSignOutComplete: () -> Unit,
   onMarkAllRead: () -> Unit,
   onMarkNotificationRead: (Long) -> Unit,
@@ -274,46 +272,7 @@ fun AccountScreen(
         }
       }
 
-      item(key = "staff_portal") {
-        ZippEntrance(delayMs = 25) {
-          Surface(
-            modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, ZippOrange.copy(alpha = 0.4f)),
-          ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-              Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Surface(shape = RoundedCornerShape(12.dp), color = palette.orangeBg, modifier = Modifier.size(42.dp)) {
-                  Icon(
-                    Icons.Outlined.AdminPanelSettings,
-                    contentDescription = null,
-                    tint = ZippOrange,
-                    modifier = Modifier.padding(9.dp),
-                  )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                  Text("Strefa Pracownika i Admina", style = MaterialTheme.typography.titleMedium)
-                  Text(
-                    "Panel logistyki, sortowni, kuriera, podglądu etykiet i zarządzania bazą Zipp.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                  )
-                }
-              }
-              Button(
-                onClick = onOpenStaffPortal,
-                colors = ButtonDefaults.buttonColors(containerColor = ZippOrange, contentColor = Color.White),
-                modifier = Modifier.fillMaxWidth().height(48.dp).testTag("account_staff_portal_button"),
-              ) {
-                Icon(Icons.Outlined.AdminPanelSettings, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Otwórz panel pracownika / Admina", maxLines = 1, overflow = TextOverflow.Ellipsis)
-              }
-            }
-          }
-        }
-      }
+
 
       item(key = "stats") {
         ZippEntrance(delayMs = 45) {

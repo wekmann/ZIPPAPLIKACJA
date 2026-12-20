@@ -47,16 +47,27 @@ jobs:
           fi
           ls -lh debug.keystore
 
-      - name: Opcjonalnie odtwórz google-services.json
+      - name: Sprawdź i przygotuj app/google-services.json
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
           if [ -n "$GOOGLE_SERVICES_JSON" ]; then
             printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
-            echo "Zapisano app/google-services.json z sekretu."
+            echo "Zapisano app/google-services.json z sekretu GOOGLE_SERVICES_JSON."
+          elif [ -s app/google-services.json ]; then
+            echo "Używam app/google-services.json z repozytorium."
           else
-            echo "Brak sekretu GOOGLE_SERVICES_JSON — buduję bez pliku."
+            echo "::error::Brak pliku app/google-services.json — bez niego logowanie Google nie zadziała w APK!"
+            exit 1
           fi
+          grep -q "pl.zipp.kurier.app" app/google-services.json || {
+            echo "::error::app/google-services.json nie zawiera pakietu pl.zipp.kurier.app!"
+            exit 1
+          }
+          grep -q '"client_type": 3' app/google-services.json || {
+            echo "::error::app/google-services.json nie zawiera OAuth web client (client_type: 3)!"
+            exit 1
+          }
 
       - name: Wyznacz wersję wydania
         run: |
@@ -79,7 +90,7 @@ jobs:
             -PzippVersionName="${ZIPP_VERSION_NAME}" \
             -PzippGithubRepo="${{ github.repository }}"
 
-      - name: Przygotuj ZippKurier.apk, version.json i stronę pobierania
+      - name: Przygotuj Zipp.apk, version.json i stronę pobierania
         run: |
           mkdir -p dist dist-site
           APK_PATH="$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' | head -n 1)"
@@ -87,8 +98,8 @@ jobs:
             echo "Nie znaleziono zbudowanego pliku APK!"
             exit 1
           fi
-          cp "$APK_PATH" dist/ZippKurier.apk
-          APK_BYTES="$(wc -c < dist/ZippKurier.apk)"
+          cp "$APK_PATH" dist/Zipp.apk
+          APK_BYTES="$(wc -c < dist/Zipp.apk)"
           APK_MB="$(awk -v b="$APK_BYTES" 'BEGIN { printf "%.1f MB", b / (1024*1024) }')"
 
           cat > dist/version.json <<EOF
@@ -96,16 +107,16 @@ jobs:
             "versionCode": ${ZIPP_VERSION_CODE},
             "versionName": "${ZIPP_VERSION_NAME}",
             "packageName": "pl.zipp.kurier.app",
-            "apkName": "ZippKurier.apk",
+            "apkName": "Zipp.apk",
             "sizeLabel": "${APK_MB}",
             "builtAt": "${ZIPP_BUILT_AT}",
-            "apkUrl": "https://github.com/${{ github.repository }}/releases/download/latest/ZippKurier.apk",
+            "apkUrl": "https://github.com/${{ github.repository }}/releases/download/latest/Zipp.apk",
             "releaseUrl": "https://github.com/${{ github.repository }}/releases/tag/latest",
-            "notes": "Nowe wydanie Zipp Kurier (v${ZIPP_VERSION_NAME}, ${APK_MB}, pakiet pl.zipp.kurier.app): brak konfliktu ze starszą wersją, wbudowany Panel Pracownika i Admina, motywy Jasny/Ciemny oraz etykiety PDF 100x150 mm."
+            "notes": "Nowe wydanie Zipp (v${ZIPP_VERSION_NAME}, ${APK_MB}): szybkie nadawanie, logowanie Google z synchronizacją w chmurze, śledzenie przesyłek, motywy Jasny/Ciemny oraz etykiety PDF 100x150 mm."
           }
           EOF
 
-          cp dist/ZippKurier.apk dist-site/ZippKurier.apk
+          cp dist/Zipp.apk dist-site/Zipp.apk
           cp dist/version.json dist-site/version.json
           cp download-site/vercel.json dist-site/vercel.json
           cp download-site/panel.html dist-site/panel.html
@@ -117,27 +128,27 @@ jobs:
             -e "s|__BUILD_DATE__|${ZIPP_BUILT_AT}|g" \
             download-site/index.html > dist-site/index.html
 
-          ls -lh dist/ZippKurier.apk dist/version.json dist-site/index.html dist-site/ZippKurier.apk
+          ls -lh dist/Zipp.apk dist/version.json dist-site/index.html dist-site/Zipp.apk
           cat dist/version.json
 
       - name: Udostępnij plik APK jako artefakt
         uses: actions/upload-artifact@v4
         with:
-          name: zipp-kurier-apk
-          path: dist/ZippKurier.apk
+          name: zipp-apk
+          path: dist/Zipp.apk
 
-      - name: Opublikuj ZippKurier.apk w GitHub Releases
+      - name: Opublikuj Zipp.apk w GitHub Releases
         if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'latest' }}
           target_commitish: ${{ github.sha }}
-          name: ${{ startsWith(github.ref, 'refs/tags/') && format('Zipp Kurier {0}', github.ref_name) || format('Zipp Kurier v{0}', env.ZIPP_VERSION_NAME) }}
+          name: ${{ startsWith(github.ref, 'refs/tags/') && format('Zipp {0}', github.ref_name) || format('Zipp v{0}', env.ZIPP_VERSION_NAME) }}
           body: |
-            Automatycznie zbudowana paczka APK aplikacji Zipp Kurier (`pl.zipp.kurier.app`, wersja ${ZIPP_VERSION_NAME}, build ${ZIPP_VERSION_CODE}).
-            Pobierz plik `ZippKurier.apk` poniżej i zainstaluj na telefonie Android bez konfliktu ze starszą instalacją.
+            Automatycznie zbudowana paczka APK aplikacji Zipp (`pl.zipp.kurier.app`, wersja ${ZIPP_VERSION_NAME}, build ${ZIPP_VERSION_CODE}).
+            Pobierz plik `Zipp.apk` poniżej i zainstaluj na telefonie Android.
           files: |
-            dist/ZippKurier.apk
+            dist/Zipp.apk
             dist/version.json
           fail_on_unmatched_files: true
           make_latest: true

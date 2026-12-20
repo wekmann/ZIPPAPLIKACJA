@@ -1,6 +1,6 @@
 {
   "name": "Zipp",
-  "description": "Polska platforma kurierska i logistyczna Zipp: nadawanie paczek, śledzenie, etykiety PDF 100×150 mm oraz cyfrowy 9-cyfrowy kod na paczkę, panele sortowni, kuriera i administratora.",
+  "description": "Polska aplikacja kurierska Zipp: nadawanie paczek, śledzenie, etykiety PDF 100×150 mm oraz cyfrowy 9-cyfrowy kod na paczkę.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

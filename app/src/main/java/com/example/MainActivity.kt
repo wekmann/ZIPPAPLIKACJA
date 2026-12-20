@@ -87,7 +87,6 @@ import com.example.ui.screens.AccountScreen
 import com.example.ui.screens.CreateShipmentScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.OnboardingAuthScreen
-import com.example.ui.screens.StaffPortalScreen
 import com.example.ui.screens.TrackingScreen
 import com.example.ui.theme.LocalReducedMotion
 import com.example.ui.theme.LocalZippColors
@@ -209,22 +208,16 @@ private fun ZippRoot(
     else -> "signed_out"
   }
 
-  var showStaffPortal by remember { mutableStateOf(false) }
-
   val reduced = LocalReducedMotion.current
   AnimatedContent(
-    targetState = if (showStaffPortal) "staff_portal" else sessionKey,
+    targetState = sessionKey,
     transitionSpec = {
       if (reduced) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
       else fadeIn(tween(220)) togetherWith fadeOut(tween(150))
     },
     label = "authGateTransition",
   ) { keyVal ->
-    if (keyVal == "staff_portal") {
-      StaffPortalScreen(
-        onClose = { showStaffPortal = false },
-      )
-    } else if (keyVal == "signed_out") {
+    if (keyVal == "signed_out") {
       OnboardingAuthScreen(
         onAuthSuccess = { signedInUser ->
           verifiedEmail = null
@@ -233,7 +226,6 @@ private fun ZippRoot(
         onEmailAuthenticated = { email ->
           verifiedEmail = email
         },
-        onOpenStaffPortal = { showStaffPortal = true },
       )
     } else {
       val activeGoogle = firebaseUser
@@ -260,7 +252,6 @@ private fun ZippRoot(
         }
         ZippApp(
           vm = vm,
-          onOpenStaffPortal = { showStaffPortal = true },
           onSignOut = {
             verifiedEmail = null
             vm.onSignedOut()
@@ -274,7 +265,6 @@ private fun ZippRoot(
 @Composable
 private fun ZippApp(
   vm: ZippViewModel,
-  onOpenStaffPortal: () -> Unit,
   onSignOut: () -> Unit,
 ) {
   val context = LocalContext.current
@@ -540,7 +530,6 @@ private fun ZippApp(
                   onCheckUpdates = { vm.checkForUpdates(manual = true) },
                   onDownloadUpdate = { update -> vm.openUpdateDownload(context, update) },
                   onOpenDownloadSite = { vm.openDownloadWebsite(context) },
-                  onOpenStaffPortal = onOpenStaffPortal,
                   onSignOutComplete = onSignOut,
                   onMarkAllRead = vm::markAllNotificationsRead,
                   onMarkNotificationRead = vm::markNotificationRead,
