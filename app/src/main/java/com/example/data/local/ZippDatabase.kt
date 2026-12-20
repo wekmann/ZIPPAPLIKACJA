@@ -19,7 +19,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
       PaymentEntity::class,
       OfflineQueueEntity::class,
     ],
-  version = 5,
+  version = 6,
   exportSchema = false,
 )
 abstract class ZippDatabase : RoomDatabase() {
@@ -107,6 +107,16 @@ abstract class ZippDatabase : RoomDatabase() {
         }
       }
 
+    val MIGRATION_5_6 =
+      object : Migration(5, 6) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+          db.execSQL("DELETE FROM audit_logs")
+          db.execSQL("DELETE FROM offline_queue")
+          db.execSQL("DELETE FROM users")
+          db.execSQL("UPDATE shipments SET ownerUserId = NULL")
+        }
+      }
+
     fun getInstance(context: Context): ZippDatabase {
       return INSTANCE
         ?: synchronized(this) {
@@ -116,7 +126,7 @@ abstract class ZippDatabase : RoomDatabase() {
                 ZippDatabase::class.java,
                 "zipp_logistics.db",
               )
-              .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+              .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
               .build()
               .also { INSTANCE = it }
         }

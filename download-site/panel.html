@@ -443,6 +443,10 @@
           <p class="muted">
             Zarządzaj wszystkimi kontami użytkowników Zipp w chmurze. Jednemu pracownikowi możesz włączyć zarówno <strong>Sortownię</strong>, jak i <strong>Kuriera</strong>, a także nadać lub odebrać uprawnienia <strong>Admina</strong>.
           </p>
+          <div class="row">
+            <button type="button" class="btn btn-danger" id="btn-wipe-other-users">Usuń wszystkie pozostałe konta z bazy</button>
+            <a class="btn" href="https://console.firebase.google.com/project/darek-dareczek/authentication/users" target="_blank" rel="noopener">Firebase Auth · Użytkownicy</a>
+          </div>
         </div>
         <div class="grid-cards" id="team-list"></div>
       </div>
@@ -576,7 +580,7 @@
       projectId: "darek-dareczek",
       storageBucket: "darek-dareczek.firebasestorage.app",
       messagingSenderId: "1037982359298",
-      appId: "1:1037982359298:android:9944336bea9c1e0ab82c1b",
+      appId: "1:1037982359298:android:2b916931b5cdc0afb82c1b",
     };
 
     const app = initializeApp(firebaseConfig);
@@ -979,9 +983,52 @@
         toggles.appendChild(mkToggle("Administrator", admOn, () => saveUserPerms(u, sortOn, courOn, !admOn, activeState)));
         toggles.appendChild(mkToggle(activeState ? "Konto aktywne" : "Odblokuj konto", activeState, () => saveUserPerms(u, sortOn, courOn, admOn, !activeState)));
         card.appendChild(toggles);
+
+        const uid = u.id || u.userId;
+        const isSelf = currentFbUser && uid === currentFbUser.uid;
+        const isBoot = (u.email || "").toLowerCase() === BOOTSTRAP_ADMIN_EMAIL;
+        if (!isSelf && !isBoot) {
+          const delBtn = mkEl("button", "btn btn-danger", "Usuń konto z bazy");
+          delBtn.type = "button";
+          delBtn.addEventListener("click", async () => {
+            if (!window.confirm("Usunąć profil " + (u.email || uid) + " z bazy Zipp?")) return;
+            try {
+              await deleteDoc(doc(db, "users", uid));
+              showToast("Usunięto profil: " + (u.email || uid));
+            } catch (err) {
+              showToast("Błąd usuwania konta: " + err.message);
+            }
+          });
+          card.appendChild(delBtn);
+        }
         listEl.appendChild(card);
       });
     }
+
+    $("btn-wipe-other-users").addEventListener("click", async () => {
+      if (!hasAdminAccess()) return;
+      const targets = cloudUsers.filter((u) => {
+        const uid = u.id || u.userId;
+        const isSelf = currentFbUser && uid === currentFbUser.uid;
+        const isBoot = (u.email || "").toLowerCase() === BOOTSTRAP_ADMIN_EMAIL;
+        return !isSelf && !isBoot;
+      });
+      if (!targets.length) {
+        showToast("Brak innych kont do usunięcia w bazie.");
+        return;
+      }
+      if (!window.confirm("Usunąć trwale " + targets.length + " pozostałych kont z bazy Firestore? (Twoje konto Admina pozostanie).")) return;
+      let removed = 0;
+      for (const u of targets) {
+        try {
+          await deleteDoc(doc(db, "users", u.id || u.userId));
+          removed++;
+        } catch (err) {
+          showToast("Błąd przy " + (u.email || u.id) + ": " + err.message);
+        }
+      }
+      showToast("Usunięto konta z bazy: " + removed);
+    });
 
     async function saveUserPerms(u, canSort, canDeliver, adminAccess, accountActive) {
       const uid = u.id || u.userId;

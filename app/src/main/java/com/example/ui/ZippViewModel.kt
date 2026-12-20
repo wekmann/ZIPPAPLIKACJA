@@ -65,6 +65,7 @@ class ZippViewModel @JvmOverloads constructor(
   val isCloudSynced: StateFlow<Boolean> = _isCloudSynced.asStateFlow()
 
   private var cloudSyncJob: Job? = null
+  private var profileSyncJob: Job? = null
 
   private val _currentDest = MutableStateFlow(AppDestination.HOME)
   val currentDest: StateFlow<AppDestination> = _currentDest.asStateFlow()
@@ -187,6 +188,29 @@ class ZippViewModel @JvmOverloads constructor(
           accountActive = cloudProfile?.accountActive ?: true,
         )
       _currentUser.value = local
+
+      profileSyncJob?.cancel()
+      profileSyncJob =
+        viewModelScope.launch {
+          cloudRepo.observeMyProfile(firebaseUser.uid).collect { liveProfile ->
+            if (liveProfile != null) {
+              val liveRole =
+                enumValues<UserRole>().firstOrNull { it.name == liveProfile.role } ?: UserRole.CUSTOMER
+              val syncedLocal =
+                repository.upsertGoogleUser(
+                  fullName = liveProfile.fullName.ifBlank { firebaseUser.displayName.orEmpty() },
+                  email = firebaseUser.email.orEmpty(),
+                  cloudRole = liveRole,
+                  canSort = liveProfile.canSort,
+                  canDeliver = liveProfile.canDeliver,
+                  isAdminFlag = liveProfile.adminAccess,
+                  accountActive = liveProfile.accountActive,
+                )
+              _currentUser.value = syncedLocal
+            }
+          }
+        }
+
       cloudSyncJob?.cancel()
       cloudSyncJob =
         viewModelScope.launch {
@@ -197,7 +221,7 @@ class ZippViewModel @JvmOverloads constructor(
           ).collect { cloudList ->
             repository.upsertCloudShipments(
               cloudList = cloudList,
-              localUser = local,
+              localUser = _currentUser.value ?: local,
               firebaseUid = firebaseUser.uid,
             )
           }
@@ -207,6 +231,8 @@ class ZippViewModel @JvmOverloads constructor(
 
   fun syncVerifiedEmailUser(email: String) {
     _isCloudSynced.value = false
+    profileSyncJob?.cancel()
+    profileSyncJob = null
     cloudSyncJob?.cancel()
     cloudSyncJob = null
     viewModelScope.launch {
@@ -250,6 +276,8 @@ class ZippViewModel @JvmOverloads constructor(
   }
 
   fun onSignedOut() {
+    profileSyncJob?.cancel()
+    profileSyncJob = null
     cloudSyncJob?.cancel()
     cloudSyncJob = null
     _isCloudSynced.value = false

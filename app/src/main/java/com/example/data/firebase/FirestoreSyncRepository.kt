@@ -197,6 +197,32 @@ class FirestoreSyncRepository(private val db: FirebaseFirestore) {
     }
   }
 
+  fun observeMyProfile(uid: String): Flow<CloudUserProfile?> = flow {
+    if (uid.isBlank()) {
+      emit(null)
+      return@flow
+    }
+    emitAll(
+      db.collection("users").document(uid)
+        .snapshots()
+        .map { snap ->
+          if (!snap.exists()) null
+          else snap.toObject(CloudUserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+        }
+        .catch { error ->
+          val firestoreError =
+            generateSequence(error) { it.cause }
+              .filterIsInstance<FirebaseFirestoreException>()
+              .firstOrNull()
+          if (firestoreError == null && error is CancellationException) throw error
+          val ex = firestoreError ?: (error as? Exception)
+          if (ex != null && Firebase.auth.currentUser?.uid == uid) {
+            handleFirestoreError(ex, OperationType.GET, "users/$uid")
+          }
+        }
+    )
+  }
+
   private fun observeQuery(query: Query, path: String, uid: String): Flow<List<CloudSharedShipment>> = flow {
     emitAll(
       query

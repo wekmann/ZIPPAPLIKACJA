@@ -96,6 +96,17 @@ class ZippRepository(
     ZippDatabase.purgeLegacyRows(db.openHelper.writableDatabase)
   }
 
+  suspend fun purgeAllLocalAccounts() = withContext(Dispatchers.IO) {
+    val sql = db.openHelper.writableDatabase
+    sql.execSQL("DELETE FROM audit_logs")
+    sql.execSQL("DELETE FROM offline_queue")
+    sql.execSQL("DELETE FROM users")
+    sql.execSQL("UPDATE shipments SET ownerUserId = NULL")
+    sessionPrefs.setCurrentUserId(null)
+    sessionPrefs.setActiveStaffUserId(null)
+    sessionPrefs.setPortalAdminPasswordClaimed(false)
+  }
+
   suspend fun getCurrentUser(): UserEntity? = withContext(Dispatchers.IO) {
     val id = sessionPrefs.currentUserId.first() ?: return@withContext null
     val user = db.userDao().findById(id)
@@ -142,10 +153,16 @@ class ZippRepository(
       val updated =
         existing.copy(
           fullName = fullName.ifBlank { existing.fullName },
-          role = if (effectiveAdmin) UserRole.ADMIN.name else if (cloudRole != UserRole.CUSTOMER) cloudRole.name else existing.role,
-          canSort = existing.canSort || effectiveSort,
-          canDeliver = existing.canDeliver || effectiveDeliver,
-          isAdmin = existing.isAdmin || effectiveAdmin,
+          role =
+            when {
+              effectiveAdmin -> UserRole.ADMIN.name
+              effectiveSort -> UserRole.SORTING_WORKER.name
+              effectiveDeliver -> UserRole.COURIER.name
+              else -> UserRole.CUSTOMER.name
+            },
+          canSort = effectiveSort,
+          canDeliver = effectiveDeliver,
+          isAdmin = effectiveAdmin,
           isActive = accountActive,
         )
       db.userDao().update(updated)

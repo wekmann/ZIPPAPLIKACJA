@@ -21,6 +21,7 @@ class SessionPreferences(private val context: Context) {
   private val keyThemeMode = intPreferencesKey("zipp_theme_mode") // 0 = System, 1 = Light, 2 = Dark
   private val keyPortalAdminClaimed = booleanPreferencesKey("portal_admin_password_claimed")
   private val keyActiveStaffUserId = longPreferencesKey("active_staff_user_id")
+  private val keyAccountsPurgedV6 = booleanPreferencesKey("accounts_purged_v6")
 
   val currentUserId: Flow<Long?> =
     context.zippDataStore.data.map { prefs -> prefs[keyCurrentUserId] }
@@ -45,6 +46,9 @@ class SessionPreferences(private val context: Context) {
 
   val activeStaffUserId: Flow<Long?> =
     context.zippDataStore.data.map { prefs -> prefs[keyActiveStaffUserId] }
+
+  val accountsPurgedV6: Flow<Boolean> =
+    context.zippDataStore.data.map { prefs -> prefs[keyAccountsPurgedV6] ?: false }
 
   suspend fun setCurrentUserId(userId: Long?) {
     context.zippDataStore.edit { prefs ->
@@ -80,5 +84,9 @@ class SessionPreferences(private val context: Context) {
     context.zippDataStore.edit { prefs ->
       if (userId == null) prefs.remove(keyActiveStaffUserId) else prefs[keyActiveStaffUserId] = userId
     }
+  }
+
+  suspend fun setAccountsPurgedV6(purged: Boolean) {
+    context.zippDataStore.edit { prefs -> prefs[keyAccountsPurgedV6] = purged }
   }
 }

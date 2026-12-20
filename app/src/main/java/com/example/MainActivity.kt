@@ -175,36 +175,43 @@ private fun ZippRoot(
   val app = context.applicationContext as android.app.Application
 
   var firebaseUser by remember { mutableStateOf(runCatching { Firebase.auth.currentUser }.getOrNull()) }
-  var verifiedEmail by remember { mutableStateOf<String?>(null) }
+  var purgeReady by remember { mutableStateOf(false) }
 
-  // Restore saved local e-mail session across app restarts when not using Google Sign-In
-  LaunchedEffect(firebaseUser) {
-    if (firebaseUser == null && verifiedEmail == null) {
-      val restoredEmail =
-        withContext(Dispatchers.IO) {
-          val id = SessionPreferences(app).currentUserId.first() ?: return@withContext null
-          val user = ZippDatabase.getInstance(app).userDao().findById(id)
-          if (user != null && user.isActive) user.email else null
-        }
-      if (!restoredEmail.isNullOrBlank()) {
-        verifiedEmail = restoredEmail
+  LaunchedEffect(Unit) {
+    withContext(Dispatchers.IO) {
+      val prefs = SessionPreferences(app)
+      if (!prefs.accountsPurgedV6.first()) {
+        val db = ZippDatabase.getInstance(app)
+        val sql = db.openHelper.writableDatabase
+        sql.execSQL("DELETE FROM audit_logs")
+        sql.execSQL("DELETE FROM offline_queue")
+        sql.execSQL("DELETE FROM users")
+        sql.execSQL("UPDATE shipments SET ownerUserId = NULL")
+        prefs.setCurrentUserId(null)
+        prefs.setActiveStaffUserId(null)
+        prefs.setPortalAdminPasswordClaimed(false)
+        prefs.setAccountsPurgedV6(true)
+        runCatching { Firebase.auth.signOut() }
       }
     }
+    firebaseUser = runCatching { Firebase.auth.currentUser }.getOrNull()
+    purgeReady = true
   }
 
   DisposableEffect(Unit) {
     val authInstance = runCatching { Firebase.auth }.getOrNull()
     val listener = FirebaseAuth.AuthStateListener { auth ->
-      firebaseUser = auth.currentUser
-      if (auth.currentUser != null) verifiedEmail = null
+      if (purgeReady) {
+        firebaseUser = auth.currentUser
+      }
     }
     authInstance?.addAuthStateListener(listener)
     onDispose { authInstance?.removeAuthStateListener(listener) }
   }
 
   val sessionKey = when {
+    !purgeReady -> "loading"
     firebaseUser != null -> "google_${firebaseUser!!.uid}"
-    verifiedEmail != null -> "email_${verifiedEmail!!.lowercase()}"
     else -> "signed_out"
   }
 
@@ -217,19 +224,16 @@ private fun ZippRoot(
     },
     label = "authGateTransition",
   ) { keyVal ->
-    if (keyVal == "signed_out") {
+    if (keyVal == "loading") {
+      Box(modifier = Modifier.fillMaxSize())
+    } else if (keyVal == "signed_out") {
       OnboardingAuthScreen(
         onAuthSuccess = { signedInUser ->
-          verifiedEmail = null
           firebaseUser = signedInUser
-        },
-        onEmailAuthenticated = { email ->
-          verifiedEmail = email
         },
       )
     } else {
       val activeGoogle = firebaseUser
-      val activeEmail = verifiedEmail
       key(keyVal) {
         val vm: ZippViewModel =
           viewModel(
@@ -239,9 +243,8 @@ private fun ZippRoot(
             },
           )
         LaunchedEffect(keyVal) {
-          when {
-            activeGoogle != null -> vm.syncGoogleUser(activeGoogle)
-            activeEmail != null -> vm.syncVerifiedEmailUser(activeEmail)
+          if (activeGoogle != null) {
+            vm.syncGoogleUser(activeGoogle)
           }
         }
         LaunchedEffect(pendingNotificationTracking) {
@@ -253,7 +256,6 @@ private fun ZippRoot(
         ZippApp(
           vm = vm,
           onSignOut = {
-            verifiedEmail = null
             vm.onSignedOut()
           },
         )
