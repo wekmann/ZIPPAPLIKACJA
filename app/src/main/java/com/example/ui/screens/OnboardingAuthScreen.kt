@@ -27,16 +27,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudDone
-import androidx.compose.material.icons.outlined.MarkEmailRead
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,20 +53,17 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
+import com.example.data.auth.EmailOtpClient
 import com.example.data.auth.UnavailableEmailOtpClient
 import com.example.data.firebase.GoogleAuthHelper
 import com.example.ui.components.AnimatedZippLogo
 import com.example.ui.components.ZippAnimatedReveal
 import com.example.ui.components.ZippEntrance
 import com.example.ui.theme.ZippOrange
-import com.example.util.ZippFormatters
 import com.google.firebase.auth.FirebaseUser
-import kotlinx.coroutines.launch
 
 private val AuthDarkBg = Color(0xFF0A0D12)
 private val AuthCardBorder = Color(0xFF2B3240)
@@ -80,6 +73,7 @@ private val AuthHintColor = Color(0xFF98A2B3)
 fun OnboardingAuthScreen(
   onAuthSuccess: (FirebaseUser) -> Unit,
   modifier: Modifier = Modifier,
+  emailOtpClient: EmailOtpClient = UnavailableEmailOtpClient,
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
@@ -87,10 +81,7 @@ fun OnboardingAuthScreen(
 
   var isAutoChecking by remember { mutableStateOf(true) }
   var isSigningIn by remember { mutableStateOf(false) }
-  var isSendingCode by remember { mutableStateOf(false) }
   var errorText by remember { mutableStateOf<String?>(null) }
-  var emailOtpInput by remember { mutableStateOf("") }
-  var emailOtpNotice by remember { mutableStateOf<String?>(null) }
 
   LaunchedEffect(Unit) {
     GoogleAuthHelper.attemptAutoSignIn(
@@ -157,10 +148,9 @@ fun OnboardingAuthScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
       ) {
         Button(
-          enabled = !isSigningIn && !isSendingCode,
+          enabled = !isSigningIn,
           onClick = {
             errorText = null
-            emailOtpNotice = null
             isAutoChecking = false
             isSigningIn = true
             GoogleAuthHelper.onGoogleSignInClicked(
@@ -224,7 +214,7 @@ fun OnboardingAuthScreen(
             modifier = Modifier.size(16.dp),
           )
           Text(
-            text = "Zweryfikowany e-mail i pełna synchronizacja w chmurze",
+            text = "Logowanie i rejestracja Google · pełna synchronizacja",
             style = MaterialTheme.typography.bodySmall,
             color = AuthHintColor,
           )
@@ -253,112 +243,18 @@ fun OnboardingAuthScreen(
         ) {
           HorizontalDivider(modifier = Modifier.weight(1f), color = AuthCardBorder)
           Text(
-            text = "lub inny e-mail (kod)",
+            text = "lub inny e-mail",
             style = MaterialTheme.typography.bodySmall,
             color = AuthHintColor,
           )
           HorizontalDivider(modifier = Modifier.weight(1f), color = AuthCardBorder)
         }
 
-        Surface(
-          shape = RoundedCornerShape(16.dp),
-          color = Color(0xFF10151F),
-          border = BorderStroke(1.dp, AuthCardBorder),
-          modifier = Modifier.fillMaxWidth(),
-        ) {
-          Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-          ) {
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              Icon(
-                Icons.Outlined.MarkEmailRead,
-                contentDescription = null,
-                tint = ZippOrange,
-                modifier = Modifier.size(18.dp),
-              )
-              Text(
-                text = "Rejestracja e-mail z kodem 6-cyfrowym",
-                style = MaterialTheme.typography.labelLarge,
-                color = Color.White,
-                fontWeight = FontWeight.SemiBold,
-              )
-            }
-            Text(
-              text = "Każde konto musi być potwierdzone kodem i zsynchronizowane z bazą Zipp — logowanie samym hasłem bez weryfikacji maila zostało wyłączone.",
-              style = MaterialTheme.typography.bodySmall,
-              color = AuthHintColor,
-            )
-            OutlinedTextField(
-              value = emailOtpInput,
-              onValueChange = {
-                emailOtpInput = it
-                emailOtpNotice = null
-              },
-              placeholder = { Text("Adres e-mail (np. wp.pl, onet.pl, o2.pl)", color = AuthHintColor) },
-              singleLine = true,
-              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-              shape = RoundedCornerShape(12.dp),
-              colors =
-                OutlinedTextFieldDefaults.colors(
-                  focusedContainerColor = Color(0xFF0A0D12),
-                  unfocusedContainerColor = Color(0xFF0A0D12),
-                  focusedTextColor = Color.White,
-                  unfocusedTextColor = Color.White,
-                  focusedBorderColor = ZippOrange,
-                  unfocusedBorderColor = AuthCardBorder,
-                  cursorColor = ZippOrange,
-                ),
-              modifier = Modifier.fillMaxWidth().testTag("onboarding_email_otp_input"),
-            )
-            OutlinedButton(
-              enabled = !isSendingCode && !isSigningIn,
-              onClick = {
-                val clean = emailOtpInput.trim().lowercase()
-                if (!ZippFormatters.isValidEmail(clean)) {
-                  emailOtpNotice = "Podaj poprawny adres e-mail."
-                  return@OutlinedButton
-                }
-                isSendingCode = true
-                emailOtpNotice = null
-                scope.launch {
-                  UnavailableEmailOtpClient.sendCode(clean)
-                    .onFailure { err ->
-                      emailOtpNotice =
-                        (err.message ?: "Wysyłanie kodów na e-mail nie jest jeszcze skonfigurowane.") +
-                          "\nAby aktywować prawdziwe kody na skrzynkę e-mail, wymagany jest serwer pocztowy (SMTP / Cloud Function)."
-                    }
-                  isSendingCode = false
-                }
-              },
-              shape = RoundedCornerShape(999.dp),
-              border = BorderStroke(1.dp, AuthCardBorder),
-              colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-              modifier = Modifier.fillMaxWidth().height(48.dp).testTag("onboarding_send_otp_button"),
-            ) {
-              Text(if (isSendingCode) "Wysyłanie..." else "Wyślij kod weryfikacyjny")
-            }
-            ZippAnimatedReveal(visible = emailOtpNotice != null) {
-              Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = Color(0xFF2D210B),
-                border = BorderStroke(1.dp, Color(0xFF93370D)),
-                modifier = Modifier.fillMaxWidth(),
-              ) {
-                Text(
-                  text = emailOtpNotice.orEmpty(),
-                  style = MaterialTheme.typography.bodySmall,
-                  color = Color(0xFFFDE68A),
-                  textAlign = TextAlign.Start,
-                  modifier = Modifier.padding(10.dp),
-                )
-              }
-            }
-          }
-        }
+        EmailAuthCard(
+          emailOtpClient = emailOtpClient,
+          enabled = !isSigningIn,
+          onClearExternalError = { errorText = null },
+        )
       }
     }
   }
