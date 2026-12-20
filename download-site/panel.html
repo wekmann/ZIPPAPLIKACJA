@@ -963,7 +963,7 @@
           updatedAt: serverTimestamp(),
         };
         if (newStatus === "DELIVERED" && String(s.deliveryMethod || "").startsWith("LOCKER")) {
-          patch.pickupDeadlineAtMs = Date.now() + 72 * 3600 * 1000;
+          patch.pickupDeadlineAtMs = Math.floor(Date.now() + 72 * 3600 * 1000);
         }
         await updateDoc(doc(db, "shipments", id), patch);
         showToast("Zmieniono status na: " + statusLabel(newStatus));
@@ -1153,10 +1153,15 @@
         return;
       }
       try {
-        await updateDoc(doc(db, "shipments", selectedShipmentId), {
+        const currentItem = shipments.find((item) => (item.trackingNumber || item.id) === selectedShipmentId);
+        const patch = {
           physicalLabelAttached: true,
           updatedAt: serverTimestamp(),
-        });
+        };
+        if (currentItem && (currentItem.status === "CREATED" || currentItem.status === "AWAITING_DROPOFF")) {
+          patch.status = "ACCEPTED";
+        }
+        await updateDoc(doc(db, "shipments", selectedShipmentId), patch);
         showToast("Potwierdzono naklejenie etykiety fizycznej.");
       } catch (err) {
         showToast("Błąd: " + err.message);
@@ -1218,10 +1223,14 @@
       const target = shipments.find((s) => s.trackingNumber === q || s.digitalCode === q);
       if (!target) { showToast("Nie znaleziono paczki."); return; }
       try {
-        await updateDoc(doc(db, "shipments", target.trackingNumber || target.id), {
+        const patch = {
           physicalLabelAttached: true,
           updatedAt: serverTimestamp(),
-        });
+        };
+        if (target.status === "CREATED" || target.status === "AWAITING_DROPOFF") {
+          patch.status = "ACCEPTED";
+        }
+        await updateDoc(doc(db, "shipments", target.trackingNumber || target.id), patch);
         showToast("Potwierdzono etykietę dla " + target.trackingNumber);
       } catch (err) {
         showToast("Błąd: " + err.message);

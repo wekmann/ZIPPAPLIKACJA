@@ -59,8 +59,7 @@ object AppUpdateChecker {
   fun buildDownloadPageUrl(rawRepoSlug: String): String {
     val slug = normalizeRepoSlug(rawRepoSlug)
     if (slug.isBlank()) return ""
-    val parts = slug.split('/')
-    return "https://${parts[0].lowercase()}.github.io/${parts[1]}/"
+    return "https://github.com/$slug/releases/tag/latest"
   }
 
   suspend fun check(

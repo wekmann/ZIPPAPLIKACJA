@@ -148,18 +148,19 @@ class ZippRepository(
     val effectiveAdmin = isAdminFlag || cloudRole == UserRole.ADMIN
     val effectiveSort = canSort || effectiveAdmin || cloudRole == UserRole.SORTING_WORKER
     val effectiveDeliver = canDeliver || effectiveAdmin || cloudRole == UserRole.COURIER
+    val effectiveRole =
+      when {
+        effectiveAdmin -> UserRole.ADMIN
+        effectiveSort -> UserRole.SORTING_WORKER
+        effectiveDeliver -> UserRole.COURIER
+        else -> UserRole.CUSTOMER
+      }
     val existing = db.userDao().findByEmail(cleanEmail)
     if (existing != null) {
       val updated =
         existing.copy(
           fullName = fullName.ifBlank { existing.fullName },
-          role =
-            when {
-              effectiveAdmin -> UserRole.ADMIN.name
-              effectiveSort -> UserRole.SORTING_WORKER.name
-              effectiveDeliver -> UserRole.COURIER.name
-              else -> UserRole.CUSTOMER.name
-            },
+          role = effectiveRole.name,
           canSort = effectiveSort,
           canDeliver = effectiveDeliver,
           isAdmin = effectiveAdmin,
@@ -177,7 +178,7 @@ class ZippRepository(
         fullName = fullName.ifBlank { "Użytkownik Zipp" },
         email = cleanEmail,
         phone = "",
-        role = cloudRole.name,
+        role = effectiveRole.name,
         assignedHubId = null,
         passwordHash = hash,
         passwordSalt = salt,

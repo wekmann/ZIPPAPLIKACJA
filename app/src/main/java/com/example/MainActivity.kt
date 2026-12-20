@@ -209,9 +209,10 @@ private fun ZippRoot(
     onDispose { authInstance?.removeAuthStateListener(listener) }
   }
 
+  val activeUser = firebaseUser
   val sessionKey = when {
     !purgeReady -> "loading"
-    firebaseUser != null -> "google_${firebaseUser!!.uid}"
+    activeUser != null -> "google_${activeUser.uid}"
     else -> "signed_out"
   }
 

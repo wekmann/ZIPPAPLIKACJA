@@ -242,7 +242,7 @@ fun AccountScreen(
                           modifier = Modifier.size(16.dp),
                         )
                         Text(
-                          if (isCloudSynced) "Synchronizacja Google" else "Konto lokalne",
+                          if (isCloudSynced) "Synchronizacja w chmurze" else "Łączenie z chmurą...",
                           style = MaterialTheme.typography.labelSmall,
                           color = if (isCloudSynced) palette.successFg else MaterialTheme.colorScheme.onSurfaceVariant,
                           maxLines = 1,
@@ -253,7 +253,7 @@ fun AccountScreen(
                 }
                 if (!isCloudSynced) {
                   Text(
-                    "Konto e-mail przechowuje przesyłki lokalnie na tym urządzeniu. Do synchronizacji paczek między telefonami użyj konta Google.",
+                    "Połączenie z bazą Zipp jest w trakcie lub offline. Przesyłki zsynchronizują się automatycznie po odzyskaniu dostępu do sieci.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )

@@ -753,12 +753,13 @@
 
       function applyReleaseData(data) {
         if (!data) return;
-        if (data.versionName && verEl) verEl.textContent = "v" + data.versionName;
+        var cleanVer = data.versionName ? String(data.versionName).replace(/^v+/i, "").trim() : "";
+        if (cleanVer && verEl) verEl.textContent = "v" + cleanVer;
         if (data.sizeLabel && sizeEl) sizeEl.textContent = data.sizeLabel;
         if (data.notes && notesEl) notesEl.textContent = data.notes;
         if (data.builtAt && updatedEl) updatedEl.textContent = "Ostatnia aktualizacja: " + data.builtAt;
-        if (data.versionName && btnLabel) {
-          btnLabel.textContent = "Pobierz Zipp.apk v" + data.versionName;
+        if (cleanVer && btnLabel) {
+          btnLabel.textContent = "Pobierz Zipp.apk v" + cleanVer;
         }
       }
 

@@ -170,21 +170,23 @@ class ZippViewModel @JvmOverloads constructor(
   }
 
   fun syncGoogleUser(firebaseUser: FirebaseUser) {
-    _isCloudSynced.value = true
     viewModelScope.launch {
       val cloudProfile = cloudRepo.ensureUserProfile(firebaseUser).getOrNull()
+      _isCloudSynced.value = cloudProfile != null
+      val isBootstrapAdmin =
+        firebaseUser.isEmailVerified && FirestoreSyncRepository.isBootstrapAdminEmail(firebaseUser.email)
       val parsedRole =
         cloudProfile?.role?.let { raw -> enumValues<UserRole>().firstOrNull { it.name == raw } }
-          ?: UserRole.CUSTOMER
+          ?: if (isBootstrapAdmin) UserRole.ADMIN else UserRole.CUSTOMER
       val local =
         repository.upsertGoogleUser(
           fullName = cloudProfile?.fullName?.ifBlank { firebaseUser.displayName.orEmpty() }
             ?: firebaseUser.displayName.orEmpty(),
           email = firebaseUser.email.orEmpty(),
           cloudRole = parsedRole,
-          canSort = cloudProfile?.canSort ?: false,
-          canDeliver = cloudProfile?.canDeliver ?: false,
-          isAdminFlag = cloudProfile?.adminAccess ?: false,
+          canSort = cloudProfile?.canSort ?: isBootstrapAdmin,
+          canDeliver = cloudProfile?.canDeliver ?: isBootstrapAdmin,
+          isAdminFlag = cloudProfile?.adminAccess ?: isBootstrapAdmin,
           accountActive = cloudProfile?.accountActive ?: true,
         )
       _currentUser.value = local
@@ -194,6 +196,7 @@ class ZippViewModel @JvmOverloads constructor(
         viewModelScope.launch {
           cloudRepo.observeMyProfile(firebaseUser.uid).collect { liveProfile ->
             if (liveProfile != null) {
+              _isCloudSynced.value = true
               val liveRole =
                 enumValues<UserRole>().firstOrNull { it.name == liveProfile.role } ?: UserRole.CUSTOMER
               val syncedLocal =
@@ -225,27 +228,6 @@ class ZippViewModel @JvmOverloads constructor(
               firebaseUid = firebaseUser.uid,
             )
           }
-        }
-    }
-  }
-
-  fun syncVerifiedEmailUser(email: String) {
-    _isCloudSynced.value = false
-    profileSyncJob?.cancel()
-    profileSyncJob = null
-    cloudSyncJob?.cancel()
-    cloudSyncJob = null
-    viewModelScope.launch {
-      val existing = repository.getCurrentUser()
-      _currentUser.value =
-        if (existing != null && existing.email.equals(email.trim(), ignoreCase = true)) {
-          existing
-        } else {
-          repository.upsertGoogleUser(
-            fullName = email.substringBefore('@').replaceFirstChar { it.uppercase() },
-            email = email,
-            cloudRole = UserRole.CUSTOMER,
-          )
         }
     }
   }
