@@ -338,7 +338,7 @@ class StaffPortalViewModel @JvmOverloads constructor(
             if (offlineMode) "Zapisano w kolejce offline (${updated.trackingNumber})."
             else "Zmieniono status na: ${newStatus.labelPl}"
           if (!offlineMode && runCatching { Firebase.auth.currentUser != null }.getOrDefault(false)) {
-            launch(Dispatchers.IO) { cloudRepo.syncSharedShipment(updated) }
+            launch(Dispatchers.IO) { cloudRepo.syncSharedShipment(updated, isStaffUpdate = true) }
           }
         }
         .onFailure { _message.value = it.message ?: "Błąd zmiany statusu." }
@@ -353,7 +353,7 @@ class StaffPortalViewModel @JvmOverloads constructor(
           _message.value = "Przypisano kuriera: ${courier.fullName}."
           val updated = withContext(Dispatchers.IO) { db.shipmentDao().findByTracking(trackingNumber) }
           if (updated != null && runCatching { Firebase.auth.currentUser != null }.getOrDefault(false)) {
-            launch(Dispatchers.IO) { cloudRepo.syncSharedShipment(updated) }
+            launch(Dispatchers.IO) { cloudRepo.syncSharedShipment(updated, isStaffUpdate = true) }
           }
         }
         .onFailure { _message.value = it.message ?: "Nie udało się przypisać kuriera." }
@@ -367,7 +367,7 @@ class StaffPortalViewModel @JvmOverloads constructor(
         .onSuccess { updated ->
           _message.value = "Potwierdzono etykietę fizyczną (${updated.trackingNumber})."
           if (runCatching { Firebase.auth.currentUser != null }.getOrDefault(false)) {
-            launch(Dispatchers.IO) { cloudRepo.syncSharedShipment(updated) }
+            launch(Dispatchers.IO) { cloudRepo.syncSharedShipment(updated, isStaffUpdate = true) }
           }
         }
         .onFailure { _message.value = it.message ?: "Nie znaleziono paczki." }

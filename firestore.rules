@@ -166,7 +166,10 @@ service cloud.firestore {
       allow list: if isAdmin();
 
       allow create: if isValidId(userId) &&
-                       (isOwner(userId) || isAdmin()) &&
+                       ((isOwner(userId) &&
+                         request.auth.token.email_verified == true &&
+                         incoming().email.lower() == userEmailLower()) ||
+                        isAdmin()) &&
                        incoming().keys().hasAll(['userId', 'fullName', 'email', 'role', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly([
                          'userId', 'fullName', 'email', 'phone', 'role',
@@ -231,7 +234,8 @@ service cloud.firestore {
       allow create: if isValidId(shipmentId) &&
                        isSignedIn() &&
                        incoming().senderUid == request.auth.uid &&
-                       (userEmailLower() == '' || incoming().senderAccountEmail == userEmailLower()) &&
+                       userEmailLower() != '' &&
+                       incoming().senderAccountEmail == userEmailLower() &&
                        incoming().keys().hasAll([
                          'trackingNumber', 'senderUid', 'senderAccountEmail',
                          'senderName', 'senderCity', 'recipientName', 'recipientCity',
@@ -268,9 +272,10 @@ service cloud.firestore {
                          (hasActiveProfile() &&
                           checkStaffShipmentUpdate(callerData(), incoming(), existing())) ||
                          (existing().senderUid == request.auth.uid &&
-                          !(existing().status in ['DELIVERED', 'RETURNED_TO_SENDER']) &&
+                          !(existing().status in ['SORTING', 'DISPATCHED_TO_HUB', 'RECEIVED_AT_HUB', 'ASSIGNED_TO_COURIER', 'OUT_FOR_DELIVERY', 'DELIVERED', 'RETURNED_TO_SENDER']) &&
+                          incoming().status in ['CREATED', 'AWAITING_DROPOFF', 'ACCEPTED'] &&
                           incoming().diff(existing()).affectedKeys().hasOnly([
-                            'status', 'currentLocationText', 'physicalLabelAttached', 'pickupDeadlineAtMs', 'updatedAt'
+                            'status', 'currentLocationText', 'physicalLabelAttached', 'updatedAt'
                           ]))
                        );
 

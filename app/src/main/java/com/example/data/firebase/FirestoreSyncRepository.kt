@@ -147,6 +147,30 @@ class FirestoreSyncRepository(private val db: FirebaseFirestore) {
 
     fun isBootstrapAdminEmail(email: String?): Boolean =
       email?.trim()?.lowercase() in BOOTSTRAP_ADMIN_EMAILS
+
+    fun formatFirestoreErrorPl(error: Throwable): String {
+      val fsEx =
+        generateSequence(error) { it.cause }
+          .filterIsInstance<FirebaseFirestoreException>()
+          .firstOrNull()
+      return when (fsEx?.code) {
+        FirebaseFirestoreException.Code.PERMISSION_DENIED ->
+          "Brak uprawnień do bazy Zipp (PERMISSION_DENIED). Wyloguj się i zaloguj ponownie przez Google."
+        FirebaseFirestoreException.Code.UNAVAILABLE ->
+          "Brak połączenia z bazą Zipp (UNAVAILABLE). Sprawdź internet i spróbuj ponownie."
+        FirebaseFirestoreException.Code.DEADLINE_EXCEEDED ->
+          "Przekroczono czas odpowiedzi bazy Zipp (DEADLINE_EXCEEDED). Spróbuj ponownie."
+        FirebaseFirestoreException.Code.FAILED_PRECONDITION ->
+          "Baza Zipp wymaga indeksu lub aktualizacji konfiguracji (FAILED_PRECONDITION)."
+        FirebaseFirestoreException.Code.UNAUTHENTICATED ->
+          "Sesja logowania wygasła (UNAUTHENTICATED). Zaloguj się ponownie."
+        else -> {
+          val codeTag = fsEx?.code?.name ?: "BLAD_SIECI"
+          val msg = (fsEx?.message ?: error.localizedMessage ?: "nieznany błąd").take(140)
+          "Błąd połączenia z bazą ($codeTag): $msg"
+        }
+      }
+    }
   }
 
   constructor(context: Context) : this(
@@ -206,7 +230,7 @@ class FirestoreSyncRepository(private val db: FirebaseFirestore) {
           mapOf(
             "userId" to uid,
             "fullName" to (user.displayName?.take(120)?.ifBlank { "Użytkownik Zipp" } ?: "Użytkownik Zipp"),
-            "email" to (user.email?.take(180) ?: ""),
+            "email" to (user.email?.trim()?.lowercase()?.take(180) ?: ""),
             "role" to role,
             "canSort" to isBootstrap,
             "canDeliver" to isBootstrap,
@@ -237,7 +261,10 @@ class FirestoreSyncRepository(private val db: FirebaseFirestore) {
     }
   }
 
-  fun observeMyProfile(uid: String): Flow<CloudUserProfile?> = flow {
+  fun observeMyProfile(
+    uid: String,
+    onError: ((String) -> Unit)? = null,
+  ): Flow<CloudUserProfile?> = flow {
     if (uid.isBlank()) {
       emit(null)
       return@flow
@@ -258,12 +285,18 @@ class FirestoreSyncRepository(private val db: FirebaseFirestore) {
           val ex = firestoreError ?: (error as? Exception)
           if (ex != null && Firebase.auth.currentUser?.uid == uid) {
             handleFirestoreError(ex, OperationType.GET, "users/$uid")
+            onError?.invoke(formatFirestoreErrorPl(ex))
           }
         }
     )
   }
 
-  private fun observeQuery(query: Query, path: String, uid: String): Flow<List<CloudSharedShipment>> = flow {
+  private fun observeQuery(
+    query: Query,
+    path: String,
+    uid: String,
+    onError: ((String) -> Unit)? = null,
+  ): Flow<List<CloudSharedShipment>> = flow {
     emitAll(
       query
         .snapshots()
@@ -279,6 +312,7 @@ class FirestoreSyncRepository(private val db: FirebaseFirestore) {
           val ex = firestoreError ?: (error as? Exception)
           if (ex != null && Firebase.auth.currentUser?.uid == uid) {
             handleFirestoreError(ex, OperationType.LIST, path)
+            onError?.invoke(formatFirestoreErrorPl(ex))
           }
           emit(emptyList())
         }
@@ -293,6 +327,7 @@ class FirestoreSyncRepository(private val db: FirebaseFirestore) {
     uid: String,
     email: String,
     isEmailVerified: Boolean,
+    onError: ((String) -> Unit)? = null,
   ): Flow<List<CloudSharedShipment>> {
     if (uid.isBlank()) return flowOf(emptyList())
     val sentFlow =
@@ -300,6 +335,7 @@ class FirestoreSyncRepository(private val db: FirebaseFirestore) {
         query = db.collection("shipments").whereEqualTo("senderUid", uid),
         path = "shipments?senderUid=$uid",
         uid = uid,
+        onError = onError,
       )
     val cleanEmail = email.trim().lowercase()
     val incomingFlow =
@@ -308,6 +344,7 @@ class FirestoreSyncRepository(private val db: FirebaseFirestore) {
           query = db.collection("shipments").whereEqualTo("recipientEmail", cleanEmail),
           path = "shipments?recipientEmail=$cleanEmail",
           uid = uid,
+          onError = onError,
         )
       } else {
         flowOf(emptyList())
@@ -392,7 +429,10 @@ class FirestoreSyncRepository(private val db: FirebaseFirestore) {
     }
   }
 
-  suspend fun syncSharedShipment(shipment: ShipmentEntity): Result<Unit> {
+  suspend fun syncSharedShipment(
+    shipment: ShipmentEntity,
+    isStaffUpdate: Boolean = false,
+  ): Result<Unit> {
     var docPath = "shipments/${shipment.trackingNumber}"
     return try {
       val user = requireUser()
@@ -402,15 +442,27 @@ class FirestoreSyncRepository(private val db: FirebaseFirestore) {
       docPath = docRef.path
       val existing = docRef.get().await()
       if (existing.exists()) {
+        val currentCloudStatus = existing.getString("status").orEmpty()
+        val senderAllowedStatuses = setOf("CREATED", "AWAITING_DROPOFF", "ACCEPTED")
+        if (!isStaffUpdate && currentCloudStatus !in senderAllowedStatuses) {
+          // Staff already progressed this shipment; never regress or trigger permission errors.
+          return Result.success(Unit)
+        }
         val updateMap =
-          mapOf<String, Any?>(
-            "status" to shipment.status,
-            "currentLocationText" to shipment.currentLocationText.ifBlank { shipment.senderCity }.take(180),
-            "physicalLabelAttached" to shipment.physicalLabelAttached,
-            "assignedCourierName" to shipment.assignedCourierName?.take(120),
-            "pickupDeadlineAtMs" to shipment.pickupDeadlineAt?.takeIf { it > 0L },
-            "updatedAt" to FieldValue.serverTimestamp(),
-          ).filterValues { it != null }
+          buildMap<String, Any> {
+            put(
+              "status",
+              if (!isStaffUpdate && shipment.status !in senderAllowedStatuses) currentCloudStatus.ifBlank { "AWAITING_DROPOFF" }
+              else shipment.status,
+            )
+            put("currentLocationText", shipment.currentLocationText.ifBlank { shipment.senderCity }.take(180))
+            put("physicalLabelAttached", shipment.physicalLabelAttached)
+            if (isStaffUpdate) {
+              shipment.assignedCourierName?.take(120)?.let { put("assignedCourierName", it) }
+              shipment.pickupDeadlineAt?.takeIf { it > 0L }?.let { put("pickupDeadlineAtMs", it) }
+            }
+            put("updatedAt", FieldValue.serverTimestamp())
+          }
         docRef.update(updateMap).await()
       } else {
         val payload =

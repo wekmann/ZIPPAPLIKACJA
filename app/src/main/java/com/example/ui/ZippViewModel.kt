@@ -29,6 +29,7 @@ import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -64,6 +65,14 @@ class ZippViewModel @JvmOverloads constructor(
   private val _isCloudSynced = MutableStateFlow(false)
   val isCloudSynced: StateFlow<Boolean> = _isCloudSynced.asStateFlow()
 
+  private val _cloudSyncError = MutableStateFlow<String?>(null)
+  val cloudSyncError: StateFlow<String?> = _cloudSyncError.asStateFlow()
+
+  private var lastFirebaseUser: FirebaseUser? = null
+  private val attemptedAutoUploads: MutableSet<String> =
+    java.util.Collections.synchronizedSet(mutableSetOf())
+
+  private var ensureProfileJob: Job? = null
   private var cloudSyncJob: Job? = null
   private var profileSyncJob: Job? = null
 
@@ -169,67 +178,127 @@ class ZippViewModel @JvmOverloads constructor(
     }
   }
 
-  fun syncGoogleUser(firebaseUser: FirebaseUser) {
-    viewModelScope.launch {
-      val cloudProfile = cloudRepo.ensureUserProfile(firebaseUser).getOrNull()
-      _isCloudSynced.value = cloudProfile != null
-      val isBootstrapAdmin =
-        firebaseUser.isEmailVerified && FirestoreSyncRepository.isBootstrapAdminEmail(firebaseUser.email)
-      val parsedRole =
-        cloudProfile?.role?.let { raw -> enumValues<UserRole>().firstOrNull { it.name == raw } }
-          ?: if (isBootstrapAdmin) UserRole.ADMIN else UserRole.CUSTOMER
-      val local =
-        repository.upsertGoogleUser(
-          fullName = cloudProfile?.fullName?.ifBlank { firebaseUser.displayName.orEmpty() }
-            ?: firebaseUser.displayName.orEmpty(),
-          email = firebaseUser.email.orEmpty(),
-          cloudRole = parsedRole,
-          canSort = cloudProfile?.canSort ?: isBootstrapAdmin,
-          canDeliver = cloudProfile?.canDeliver ?: isBootstrapAdmin,
-          isAdminFlag = cloudProfile?.adminAccess ?: isBootstrapAdmin,
-          accountActive = cloudProfile?.accountActive ?: true,
-        )
-      _currentUser.value = local
+  fun retryCloudSync() {
+    val user = lastFirebaseUser ?: runCatching { Firebase.auth.currentUser }.getOrNull() ?: return
+    attemptedAutoUploads.clear()
+    _cloudSyncError.value = null
+    syncGoogleUser(user)
+  }
 
-      profileSyncJob?.cancel()
-      profileSyncJob =
-        viewModelScope.launch {
-          cloudRepo.observeMyProfile(firebaseUser.uid).collect { liveProfile ->
-            if (liveProfile != null) {
-              _isCloudSynced.value = true
-              val liveRole =
-                enumValues<UserRole>().firstOrNull { it.name == liveProfile.role } ?: UserRole.CUSTOMER
-              val syncedLocal =
-                repository.upsertGoogleUser(
-                  fullName = liveProfile.fullName.ifBlank { firebaseUser.displayName.orEmpty() },
-                  email = firebaseUser.email.orEmpty(),
-                  cloudRole = liveRole,
-                  canSort = liveProfile.canSort,
-                  canDeliver = liveProfile.canDeliver,
-                  isAdminFlag = liveProfile.adminAccess,
-                  accountActive = liveProfile.accountActive,
-                )
-              _currentUser.value = syncedLocal
+  fun syncGoogleUser(firebaseUser: FirebaseUser) {
+    lastFirebaseUser = firebaseUser
+    ensureProfileJob?.cancel()
+    ensureProfileJob =
+      viewModelScope.launch {
+        _cloudSyncError.value = null
+        val retryDelays = listOf(0L, 1200L, 2500L)
+        var cloudProfile: com.example.data.firebase.CloudUserProfile? = null
+        var lastError: Throwable? = null
+
+        for (waitMs in retryDelays) {
+          if (waitMs > 0L) delay(waitMs)
+          val result = cloudRepo.ensureUserProfile(firebaseUser)
+          if (result.isSuccess) {
+            cloudProfile = result.getOrNull()
+            lastError = null
+            break
+          } else {
+            lastError = result.exceptionOrNull()
+          }
+        }
+
+        _isCloudSynced.value = cloudProfile != null
+        _cloudSyncError.value =
+          if (cloudProfile != null) null
+          else lastError?.let { FirestoreSyncRepository.formatFirestoreErrorPl(it) }
+            ?: "Nie udało się połączyć z bazą Zipp."
+
+        val isBootstrapAdmin =
+          firebaseUser.isEmailVerified && FirestoreSyncRepository.isBootstrapAdminEmail(firebaseUser.email)
+        val parsedRole =
+          cloudProfile?.role?.let { raw -> enumValues<UserRole>().firstOrNull { it.name == raw } }
+            ?: if (isBootstrapAdmin) UserRole.ADMIN else UserRole.CUSTOMER
+        val local =
+          repository.upsertGoogleUser(
+            fullName = cloudProfile?.fullName?.ifBlank { firebaseUser.displayName.orEmpty() }
+              ?: firebaseUser.displayName.orEmpty(),
+            email = firebaseUser.email.orEmpty(),
+            cloudRole = parsedRole,
+            canSort = cloudProfile?.canSort ?: isBootstrapAdmin,
+            canDeliver = cloudProfile?.canDeliver ?: isBootstrapAdmin,
+            isAdminFlag = cloudProfile?.adminAccess ?: isBootstrapAdmin,
+            accountActive = cloudProfile?.accountActive ?: true,
+          )
+        _currentUser.value = local
+
+        profileSyncJob?.cancel()
+        profileSyncJob =
+          viewModelScope.launch {
+            cloudRepo.observeMyProfile(
+              uid = firebaseUser.uid,
+              onError = { msg -> _cloudSyncError.value = msg },
+            ).collect { liveProfile ->
+              if (liveProfile != null) {
+                _isCloudSynced.value = true
+                _cloudSyncError.value = null
+                val liveRole =
+                  enumValues<UserRole>().firstOrNull { it.name == liveProfile.role } ?: UserRole.CUSTOMER
+                val syncedLocal =
+                  repository.upsertGoogleUser(
+                    fullName = liveProfile.fullName.ifBlank { firebaseUser.displayName.orEmpty() },
+                    email = firebaseUser.email.orEmpty(),
+                    cloudRole = liveRole,
+                    canSort = liveProfile.canSort,
+                    canDeliver = liveProfile.canDeliver,
+                    isAdminFlag = liveProfile.adminAccess,
+                    accountActive = liveProfile.accountActive,
+                  )
+                _currentUser.value = syncedLocal
+              }
             }
           }
-        }
 
-      cloudSyncJob?.cancel()
-      cloudSyncJob =
-        viewModelScope.launch {
-          cloudRepo.observeMySharedShipments(
-            uid = firebaseUser.uid,
-            email = firebaseUser.email.orEmpty(),
-            isEmailVerified = firebaseUser.isEmailVerified,
-          ).collect { cloudList ->
-            repository.upsertCloudShipments(
-              cloudList = cloudList,
-              localUser = _currentUser.value ?: local,
-              firebaseUid = firebaseUser.uid,
-            )
+        cloudSyncJob?.cancel()
+        cloudSyncJob =
+          viewModelScope.launch {
+            cloudRepo.observeMySharedShipments(
+              uid = firebaseUser.uid,
+              email = firebaseUser.email.orEmpty(),
+              isEmailVerified = firebaseUser.isEmailVerified,
+              onError = { msg -> _cloudSyncError.value = msg },
+            ).collect { cloudList ->
+              val activeLocal = _currentUser.value ?: local
+              repository.upsertCloudShipments(
+                cloudList = cloudList,
+                localUser = activeLocal,
+                firebaseUid = firebaseUser.uid,
+              )
+              // Auto-upload any locally created sender shipments missing from Firestore (e.g., created offline)
+              val cloudTrackings = cloudList.map { it.trackingNumber }.toSet()
+              val myEmail = firebaseUser.email.orEmpty().trim()
+              val unsyncedLocal =
+                withContext(Dispatchers.IO) {
+                  repository.shipments.first().filter { s ->
+                    s.trackingNumber !in cloudTrackings &&
+                      s.trackingNumber !in attemptedAutoUploads &&
+                      (s.ownerUserId == activeLocal.id ||
+                        (myEmail.isNotBlank() && s.senderEmail.equals(myEmail, ignoreCase = true)))
+                  }
+                }
+              if (unsyncedLocal.isNotEmpty()) {
+                launch(Dispatchers.IO) {
+                  unsyncedLocal.forEach { pending ->
+                    attemptedAutoUploads.add(pending.trackingNumber)
+                    cloudRepo.syncSharedShipment(pending, isStaffUpdate = false).onFailure { err ->
+                      attemptedAutoUploads.remove(pending.trackingNumber)
+                      _cloudSyncError.value = FirestoreSyncRepository.formatFirestoreErrorPl(err)
+                    }
+                  }
+                }
+              }
+            }
           }
-        }
-    }
+      }
   }
 
   fun navigate(dest: AppDestination) {
@@ -258,11 +327,16 @@ class ZippViewModel @JvmOverloads constructor(
   }
 
   fun onSignedOut() {
+    ensureProfileJob?.cancel()
+    ensureProfileJob = null
     profileSyncJob?.cancel()
     profileSyncJob = null
     cloudSyncJob?.cancel()
     cloudSyncJob = null
+    lastFirebaseUser = null
+    attemptedAutoUploads.clear()
     _isCloudSynced.value = false
+    _cloudSyncError.value = null
     viewModelScope.launch {
       repository.logout()
       _currentUser.value = null
@@ -283,9 +357,10 @@ class ZippViewModel @JvmOverloads constructor(
           val hasFirebaseSession = runCatching { Firebase.auth.currentUser != null }.getOrDefault(false)
           if (hasFirebaseSession) {
             launch(Dispatchers.IO) {
-              cloudRepo.syncSharedShipment(saved).onFailure { err ->
-                _toastMessage.value =
-                  "Zapisano lokalnie, ale nie udało się zsynchronizować w chmurze: ${err.localizedMessage ?: "błąd sieci"}"
+              cloudRepo.syncSharedShipment(saved, isStaffUpdate = false).onFailure { err ->
+                val formatted = FirestoreSyncRepository.formatFirestoreErrorPl(err)
+                _cloudSyncError.value = formatted
+                _toastMessage.value = "Zapisano lokalnie, ale brak synchronizacji: $formatted"
               }
             }
           }

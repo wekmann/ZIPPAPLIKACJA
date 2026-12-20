@@ -730,7 +730,7 @@ class ZippRepository(
               "Utworzono przesyłkę (${input.labelFormat.labelPl})"
             },
           actorName = actor?.fullName ?: input.senderName.trim(),
-          actorRole = actor?.let { UserRole.valueOf(it.role).labelPl } ?: UserRole.CUSTOMER.labelPl,
+          actorRole = actor?.let { runCatching { UserRole.valueOf(it.role).labelPl }.getOrNull() } ?: UserRole.CUSTOMER.labelPl,
           createdAt = now,
         )
       )
@@ -1117,8 +1117,8 @@ class ZippRepository(
             regionCode = cloud.regionCode.ifBlank { ZippFormatters.regionCode(cloud.recipientZip) },
             assignedCourierName = cloud.assignedCourierName.ifBlank { null },
             pricePln = cloud.pricePln,
-            paymentMethod = "BLIK",
-            paymentStatus = "PAID",
+            paymentMethod = "EXTERNAL",
+            paymentStatus = "UNKNOWN",
             pickupDeadlineAt = deadlineMs,
             createdAt = createdAtMs,
             updatedAt = updatedAtMs,
@@ -1171,8 +1171,10 @@ class ZippRepository(
       } else {
         val cloudCourier = cloud.assignedCourierName.ifBlank { null }
         val statusChanged = statusEnum.name != existing.status
+        val needsOwnerBackfill = existing.ownerUserId == null && cloud.senderUid == firebaseUid
         val changed =
           statusChanged ||
+            needsOwnerBackfill ||
             cloud.physicalLabelAttached != existing.physicalLabelAttached ||
             cloudCourier != existing.assignedCourierName ||
             cloud.notes != existing.notes ||
@@ -1181,6 +1183,7 @@ class ZippRepository(
         if (changed) {
           val updated =
             existing.copy(
+              ownerUserId = if (needsOwnerBackfill) localUser.id else existing.ownerUserId,
               status = statusEnum.name,
               currentLocationText = cloud.currentLocationText.ifBlank { existing.currentLocationText },
               physicalLabelAttached = cloud.physicalLabelAttached,

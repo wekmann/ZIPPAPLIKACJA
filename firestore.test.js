@@ -191,8 +191,8 @@ test("Shared shipments: sender creates parcel for recipient Gmail; verified reci
     )
   );
 
-  // Sender can update status before terminal state, then terminal state locks further customer edits
-  await assertSucceeds(
+  // Sender cannot spoof courier/delivery statuses; can confirm label before staff intake
+  await assertFails(
     senderDb.collection("shipments").doc(docId).update({
       status: "DELIVERED",
       currentLocationText: "Automat Zipp KRK",
@@ -203,6 +203,14 @@ test("Shared shipments: sender creates parcel for recipient Gmail; verified reci
   await assertFails(
     senderDb.collection("shipments").doc(docId).update({
       status: "SORTING",
+      updatedAt: new Date(Date.now() - 300),
+    })
+  );
+  await assertSucceeds(
+    senderDb.collection("shipments").doc(docId).update({
+      status: "ACCEPTED",
+      physicalLabelAttached: true,
+      currentLocationText: "Punkt Zipp Warszawa",
       updatedAt: new Date(Date.now() - 200),
     })
   );

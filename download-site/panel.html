@@ -773,7 +773,7 @@
       const payload = {
         userId: user.uid,
         fullName: (user.displayName || "Użytkownik Zipp").slice(0, 120),
-        email: (user.email || "").slice(0, 180),
+        email: (user.email || "").trim().toLowerCase().slice(0, 180),
         role: isBoot ? "ADMIN" : "CUSTOMER",
         canSort: isBoot,
         canDeliver: isBoot,

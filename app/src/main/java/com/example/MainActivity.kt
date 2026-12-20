@@ -276,6 +276,7 @@ private fun ZippApp(
   val currentDest by vm.currentDest.collectAsStateWithLifecycle()
   val currentUser by vm.currentUser.collectAsStateWithLifecycle()
   val isCloudSynced by vm.isCloudSynced.collectAsStateWithLifecycle()
+  val cloudSyncError by vm.cloudSyncError.collectAsStateWithLifecycle()
   val activeTracking by vm.activeTracking.collectAsStateWithLifecycle()
   val myShipments by vm.myShipments.collectAsStateWithLifecycle()
   val myNotifications by vm.myNotifications.collectAsStateWithLifecycle()
@@ -527,6 +528,8 @@ private fun ZippApp(
                   themeMode = themeMode,
                   onSetThemeMode = vm::setThemeMode,
                   isCloudSynced = isCloudSynced,
+                  cloudSyncError = cloudSyncError,
+                  onRetryCloudSync = vm::retryCloudSync,
                   activeGithubRepo = vm.activeGithubRepo(customGithubRepo),
                   updateState = updateState,
                   onSaveGithubRepo = vm::saveGithubRepo,

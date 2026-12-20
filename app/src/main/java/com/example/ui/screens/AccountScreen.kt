@@ -105,6 +105,8 @@ fun AccountScreen(
   themeMode: Int = 0,
   onSetThemeMode: (Int) -> Unit = {},
   isCloudSynced: Boolean = false,
+  cloudSyncError: String? = null,
+  onRetryCloudSync: () -> Unit = {},
   activeGithubRepo: String = "",
   updateState: UpdateCheckState = UpdateCheckState.Idle,
   onSaveGithubRepo: (String) -> Unit = {},
@@ -253,10 +255,29 @@ fun AccountScreen(
                 }
                 if (!isCloudSynced) {
                   Text(
-                    "Połączenie z bazą Zipp jest w trakcie lub offline. Przesyłki zsynchronizują się automatycznie po odzyskaniu dostępu do sieci.",
+                    cloudSyncError
+                      ?: "Połączenie z bazą Zipp jest w trakcie lub offline. Przesyłki zsynchronizują się automatycznie po odzyskaniu dostępu do sieci.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (cloudSyncError != null) palette.dangerFg else MaterialTheme.colorScheme.onSurfaceVariant,
                   )
+                  OutlinedButton(
+                    onClick = onRetryCloudSync,
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("account_retry_cloud_sync_button"),
+                  ) {
+                    Text("Połącz ponownie", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                  }
+                } else if (cloudSyncError != null) {
+                  Text(
+                    cloudSyncError,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.warningFg,
+                  )
+                  OutlinedButton(
+                    onClick = onRetryCloudSync,
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("account_retry_cloud_sync_button"),
+                  ) {
+                    Text("Odśwież synchronizację", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                  }
                 }
                 OutlinedButton(
                   onClick = { GoogleAuthHelper.signOut(credentialManager, scope, onSignOutComplete) },
