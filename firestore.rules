@@ -23,7 +23,10 @@ service cloud.firestore {
     function isBootstrapAdmin() {
       return isSignedIn() &&
              request.auth.token.email_verified == true &&
-             request.auth.token.email == 'polsatsejmwojtaszko1@gmail.com';
+             userEmailLower() in [
+               'polsatsejmwojtaszko1@gmail.com',
+               'wekman613@gmail.com'
+             ];
     }
     function hasActiveProfile() {
       return isSignedIn() &&

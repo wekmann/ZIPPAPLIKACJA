@@ -138,6 +138,17 @@ data class CloudSharedShipment(
 )
 
 class FirestoreSyncRepository(private val db: FirebaseFirestore) {
+  companion object {
+    val BOOTSTRAP_ADMIN_EMAILS =
+      setOf(
+        "polsatsejmwojtaszko1@gmail.com",
+        "wekman613@gmail.com",
+      )
+
+    fun isBootstrapAdminEmail(email: String?): Boolean =
+      email?.trim()?.lowercase() in BOOTSTRAP_ADMIN_EMAILS
+  }
+
   constructor(context: Context) : this(
     FirebaseFirestore.getInstance(
       context.applicationContext.getString(R.string.firestore_database_id)
@@ -153,14 +164,43 @@ class FirestoreSyncRepository(private val db: FirebaseFirestore) {
     val path = "users/$uid"
     return try {
       val docRef = db.collection("users").document(uid)
+      val isBootstrap = user.isEmailVerified && isBootstrapAdminEmail(user.email)
       val snap = docRef.get().await()
       if (snap.exists()) {
         val existing =
           snap.toObject(CloudUserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
             ?: CloudUserProfile(userId = uid, fullName = user.displayName.orEmpty(), email = user.email.orEmpty())
-        Result.success(existing)
+        if (
+          isBootstrap &&
+            (existing.role != UserRole.ADMIN.name ||
+              !existing.adminAccess ||
+              !existing.canSort ||
+              !existing.canDeliver ||
+              !existing.accountActive)
+        ) {
+          docRef.update(
+            mapOf(
+              "role" to UserRole.ADMIN.name,
+              "canSort" to true,
+              "canDeliver" to true,
+              "adminAccess" to true,
+              "accountActive" to true,
+              "updatedAt" to FieldValue.serverTimestamp(),
+            )
+          ).await()
+          Result.success(
+            existing.copy(
+              role = UserRole.ADMIN.name,
+              canSort = true,
+              canDeliver = true,
+              adminAccess = true,
+              accountActive = true,
+            )
+          )
+        } else {
+          Result.success(existing)
+        }
       } else {
-        val isBootstrap = user.isEmailVerified && user.email.equals("polsatsejmwojtaszko1@gmail.com", ignoreCase = true)
         val role = if (isBootstrap) UserRole.ADMIN.name else UserRole.CUSTOMER.name
         val payload =
           mapOf(

@@ -118,7 +118,7 @@ class StaffPortalViewModel @JvmOverloads constructor(
     val fbUser = runCatching { Firebase.auth.currentUser }.getOrNull() ?: return
     val currentStaff = _staffUser.value
     val isBootstrapGoogleAdmin =
-      fbUser.isEmailVerified && fbUser.email.equals("polsatsejmwojtaszko1@gmail.com", ignoreCase = true)
+      fbUser.isEmailVerified && FirestoreSyncRepository.isBootstrapAdminEmail(fbUser.email)
     if (currentStaff == null && !isBootstrapGoogleAdmin) return
     cloudSyncJob =
       viewModelScope.launch {

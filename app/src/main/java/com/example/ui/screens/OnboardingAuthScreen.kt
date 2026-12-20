@@ -33,6 +33,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -63,6 +64,7 @@ import com.example.ui.components.AnimatedZippLogo
 import com.example.ui.components.ZippAnimatedReveal
 import com.example.ui.components.ZippEntrance
 import com.example.ui.theme.ZippOrange
+import com.example.util.ZippFormatters
 import com.google.firebase.auth.FirebaseUser
 
 private val AuthDarkBg = Color(0xFF0A0D12)
@@ -82,6 +84,7 @@ fun OnboardingAuthScreen(
   var isAutoChecking by remember { mutableStateOf(true) }
   var isSigningIn by remember { mutableStateOf(false) }
   var errorText by remember { mutableStateOf<String?>(null) }
+  var sha1Copied by remember { mutableStateOf(false) }
 
   LaunchedEffect(Unit) {
     GoogleAuthHelper.attemptAutoSignIn(
@@ -151,6 +154,7 @@ fun OnboardingAuthScreen(
           enabled = !isSigningIn,
           onClick = {
             errorText = null
+            sha1Copied = false
             isAutoChecking = false
             isSigningIn = true
             GoogleAuthHelper.onGoogleSignInClicked(
@@ -221,18 +225,39 @@ fun OnboardingAuthScreen(
         }
 
         ZippAnimatedReveal(visible = errorText != null) {
+          val msg = errorText.orEmpty()
+          val showCopySha1 = msg.contains("SHA-1", ignoreCase = true)
           Surface(
             shape = RoundedCornerShape(12.dp),
             color = Color(0xFF3A1615),
             border = BorderStroke(1.dp, Color(0xFF7A271A)),
             modifier = Modifier.fillMaxWidth(),
           ) {
-            Text(
-              text = errorText.orEmpty(),
-              style = MaterialTheme.typography.bodySmall,
-              color = Color(0xFFFECDCA),
+            Column(
               modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            )
+              verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Text(
+                text = msg,
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFFFECDCA),
+              )
+              if (showCopySha1) {
+                OutlinedButton(
+                  onClick = {
+                    val sha1 = GoogleAuthHelper.currentSigningSha1(context)
+                    ZippFormatters.copyToClipboard(context, "Zipp APK SHA-1", sha1)
+                    sha1Copied = true
+                  },
+                  shape = RoundedCornerShape(999.dp),
+                  border = BorderStroke(1.dp, Color(0xFFFDA29B)),
+                  colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFECDCA)),
+                  modifier = Modifier.fillMaxWidth().height(48.dp).testTag("onboarding_copy_sha1_button"),
+                ) {
+                  Text(if (sha1Copied) "Skopiowano SHA-1" else "Kopiuj SHA-1")
+                }
+              }
+            }
           }
         }
 

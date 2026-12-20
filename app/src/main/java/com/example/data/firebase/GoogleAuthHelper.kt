@@ -47,7 +47,7 @@ object GoogleAuthHelper {
       ?.trim()
       ?.takeIf { it.isNotBlank() }
 
-  private fun currentSigningSha1(context: Context): String {
+  fun currentSigningSha1(context: Context): String {
     return runCatching {
       val sigBytes =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {

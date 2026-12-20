@@ -570,7 +570,13 @@
       serverTimestamp,
     } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
-    const BOOTSTRAP_ADMIN_EMAIL = "polsatsejmwojtaszko1@gmail.com";
+    const BOOTSTRAP_ADMIN_EMAILS = new Set([
+      "polsatsejmwojtaszko1@gmail.com",
+      "wekman613@gmail.com",
+    ]);
+    function isBootstrapEmail(email) {
+      return BOOTSTRAP_ADMIN_EMAILS.has(String(email || "").trim().toLowerCase());
+    }
     const DATABASE_ID = "ai-studio-android-zipp-0f2649c6-2911-4d8f-a156-1b893979aacd";
 
     // Public Firebase Web config for the Zipp project (enforced server-side by firestore.rules + Google Auth)
@@ -682,8 +688,7 @@
 
     function hasAdminAccess() {
       if (!currentFbUser) return false;
-      const isBoot = currentFbUser.emailVerified &&
-        (currentFbUser.email || "").toLowerCase() === BOOTSTRAP_ADMIN_EMAIL;
+      const isBoot = currentFbUser.emailVerified && isBootstrapEmail(currentFbUser.email);
       return isBoot || Boolean(currentProfile && currentProfile.accountActive !== false &&
         (currentProfile.adminAccess === true || currentProfile.role === "ADMIN"));
     }
@@ -740,11 +745,31 @@
 
     async function ensureUserProfile(user) {
       const ref = doc(db, "users", user.uid);
+      const isBoot = user.emailVerified && isBootstrapEmail(user.email);
       const snap = await getDoc(ref);
       if (snap.exists()) {
-        return snap.data();
+        const data = snap.data();
+        if (
+          isBoot &&
+          (data.role !== "ADMIN" ||
+            data.adminAccess !== true ||
+            data.canSort !== true ||
+            data.canDeliver !== true ||
+            data.accountActive === false)
+        ) {
+          const promote = {
+            role: "ADMIN",
+            canSort: true,
+            canDeliver: true,
+            adminAccess: true,
+            accountActive: true,
+            updatedAt: serverTimestamp(),
+          };
+          await updateDoc(ref, promote);
+          return { ...data, ...promote };
+        }
+        return data;
       }
-      const isBoot = user.emailVerified && (user.email || "").toLowerCase() === BOOTSTRAP_ADMIN_EMAIL;
       const payload = {
         userId: user.uid,
         fullName: (user.displayName || "Użytkownik Zipp").slice(0, 120),
@@ -986,7 +1011,7 @@
 
         const uid = u.id || u.userId;
         const isSelf = currentFbUser && uid === currentFbUser.uid;
-        const isBoot = (u.email || "").toLowerCase() === BOOTSTRAP_ADMIN_EMAIL;
+        const isBoot = isBootstrapEmail(u.email);
         if (!isSelf && !isBoot) {
           const delBtn = mkEl("button", "btn btn-danger", "Usuń konto z bazy");
           delBtn.type = "button";
@@ -1010,7 +1035,7 @@
       const targets = cloudUsers.filter((u) => {
         const uid = u.id || u.userId;
         const isSelf = currentFbUser && uid === currentFbUser.uid;
-        const isBoot = (u.email || "").toLowerCase() === BOOTSTRAP_ADMIN_EMAIL;
+        const isBoot = isBootstrapEmail(u.email);
         return !isSelf && !isBoot;
       });
       if (!targets.length) {
@@ -1033,7 +1058,7 @@
     async function saveUserPerms(u, canSort, canDeliver, adminAccess, accountActive) {
       const uid = u.id || u.userId;
       if (currentFbUser && uid === currentFbUser.uid && !adminAccess &&
-          (currentFbUser.email || "").toLowerCase() !== BOOTSTRAP_ADMIN_EMAIL) {
+          !isBootstrapEmail(currentFbUser.email)) {
         showToast("Nie możesz odebrać sobie uprawnień Admina w tej sesji.");
         return;
       }
