@@ -53,7 +53,7 @@ fun PaymentMethodBadge(
     PaymentMethod.BLIK ->
       Surface(
         modifier = modifier.width(44.dp).height(28.dp),
-        shape = RoundedCornerShape(7.dp),
+        shape = RoundedCornerShape(10.dp),
         color = Color(0xFF0A0A0A),
         border = BorderStroke(1.dp, Color(0xFF2D3440)),
       ) {
@@ -71,7 +71,7 @@ fun PaymentMethodBadge(
     PaymentMethod.GOOGLE_PAY ->
       Surface(
         modifier = modifier.width(44.dp).height(28.dp),
-        shape = RoundedCornerShape(7.dp),
+        shape = RoundedCornerShape(10.dp),
         color = Color.White,
         border = BorderStroke(1.dp, Color(0xFFD0D5DD)),
       ) {
@@ -94,7 +94,7 @@ fun PaymentMethodBadge(
     PaymentMethod.PAYPAL ->
       Surface(
         modifier = modifier.width(44.dp).height(28.dp),
-        shape = RoundedCornerShape(7.dp),
+        shape = RoundedCornerShape(10.dp),
         color = Color(0xFFF4F8FF),
         border = BorderStroke(1.dp, PayPalBlue.copy(alpha = 0.35f)),
       ) {
@@ -110,7 +110,7 @@ fun PaymentMethodBadge(
     PaymentMethod.CARD ->
       Surface(
         modifier = modifier.width(44.dp).height(28.dp),
-        shape = RoundedCornerShape(7.dp),
+        shape = RoundedCornerShape(10.dp),
         color = Color.White,
         border = BorderStroke(1.dp, Color(0xFFD0D5DD)),
       ) {
@@ -133,7 +133,7 @@ fun PaymentMethodBadge(
     PaymentMethod.REVOLUT_PAY ->
       Surface(
         modifier = modifier.width(44.dp).height(28.dp),
-        shape = RoundedCornerShape(7.dp),
+        shape = RoundedCornerShape(10.dp),
         color = ZippInk,
         border = BorderStroke(1.dp, PayRevolutInk.copy(alpha = 0.5f)),
       ) {
@@ -145,7 +145,7 @@ fun PaymentMethodBadge(
     PaymentMethod.TRANSFER_P24 ->
       Surface(
         modifier = modifier.width(44.dp).height(28.dp),
-        shape = RoundedCornerShape(7.dp),
+        shape = RoundedCornerShape(10.dp),
         color = PayP24Red,
       ) {
         Row(
@@ -160,7 +160,7 @@ fun PaymentMethodBadge(
     PaymentMethod.PAYPO ->
       Surface(
         modifier = modifier.width(44.dp).height(28.dp),
-        shape = RoundedCornerShape(7.dp),
+        shape = RoundedCornerShape(10.dp),
         color = PayPoGreen,
       ) {
         Box(contentAlignment = Alignment.Center) {
@@ -171,7 +171,7 @@ fun PaymentMethodBadge(
     PaymentMethod.PSC ->
       Surface(
         modifier = modifier.width(44.dp).height(28.dp),
-        shape = RoundedCornerShape(7.dp),
+        shape = RoundedCornerShape(10.dp),
         color = PayPscBlue,
       ) {
         Box(contentAlignment = Alignment.Center) {
@@ -182,7 +182,7 @@ fun PaymentMethodBadge(
     PaymentMethod.CASH_COD ->
       Surface(
         modifier = modifier.width(44.dp).height(28.dp),
-        shape = RoundedCornerShape(7.dp),
+        shape = RoundedCornerShape(10.dp),
         color = StatusSuccess,
       ) {
         Box(contentAlignment = Alignment.Center) {

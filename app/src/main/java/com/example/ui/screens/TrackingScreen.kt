@@ -160,11 +160,6 @@ fun TrackingScreen(
     item(key = "track_header") {
       Column(modifier = Modifier.fillMaxWidth().widthIn(max = 840.dp)) {
         Text("Śledzenie przesyłki", style = MaterialTheme.typography.headlineLarge)
-        Text(
-          "Sprawdź etap dostawy, kod na paczkę lub pobierz etykietę PDF.",
-          style = MaterialTheme.typography.bodyMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
       }
     }
 
@@ -180,10 +175,12 @@ fun TrackingScreen(
           label = { Text("Numer przesyłki") },
           leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
           singleLine = true,
+          shape = RoundedCornerShape(999.dp),
           modifier = Modifier.weight(1f).testTag("tracking_search_input"),
         )
         Button(
           onClick = { onSearch(input.trim()) },
+          shape = RoundedCornerShape(999.dp),
           modifier = Modifier.height(54.dp).testTag("tracking_search_button"),
         ) {
           Text("Szukaj")
@@ -228,9 +225,10 @@ fun TrackingScreen(
         ZippEntrance(delayMs = 40) {
           Surface(
             modifier = Modifier.fillMaxWidth().widthIn(max = 840.dp),
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
+            shadowElevation = 0.5.dp,
           ) {
             Column(
               modifier = Modifier.padding(28.dp),
@@ -239,13 +237,13 @@ fun TrackingScreen(
             ) {
               Icon(Icons.Outlined.LocalShipping, contentDescription = null, tint = ZippOrange, modifier = Modifier.size(36.dp))
               Text(
-                if (allShipments.isEmpty()) "Brak przesyłek w bazie"
+                if (allShipments.isEmpty()) "Brak przesyłek"
                 else "Nie znaleziono przesyłki",
                 style = MaterialTheme.typography.titleLarge,
               )
               Text(
-                if (allShipments.isEmpty()) "Nadaj pierwszą przesyłkę w zakładce Nadaj, aby śledzić ją tutaj."
-                else "Wpisz numer przesyłki, aby zobaczyć jej status i etykietę.",
+                if (allShipments.isEmpty()) "Nadaj pierwszą paczkę."
+                else "Wpisz numer przesyłki.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -267,9 +265,10 @@ fun TrackingScreen(
                 .fillMaxWidth()
                 .widthIn(max = 840.dp)
                 .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)),
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
+            shadowElevation = 1.dp,
           ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
               val isIncoming = ZippFormatters.isIncomingFor(shipment, currentUserEmail)
@@ -280,7 +279,7 @@ fun TrackingScreen(
               ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                   Surface(
-                    shape = RoundedCornerShape(4.dp),
+                    shape = RoundedCornerShape(999.dp),
                     color = if (isIncoming) palette.infoBg else palette.orangeBg,
                   ) {
                     Text(
@@ -358,7 +357,7 @@ fun TrackingScreen(
 
               ZippAnimatedReveal(visible = showFullDetails) {
                 Surface(
-                  shape = RoundedCornerShape(14.dp),
+                  shape = RoundedCornerShape(16.dp),
                   color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
                   modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -392,7 +391,7 @@ fun TrackingScreen(
               }
 
               Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant,
                 modifier = Modifier.fillMaxWidth(),
               ) {
@@ -421,11 +420,16 @@ fun TrackingScreen(
                 val totalWindowMs = ZippFormatters.LOCKER_PICKUP_WINDOW_MS.toFloat()
                 val remainingMs = (deadline - nowMs).coerceAtLeast(0L)
                 val fraction = (remainingMs.toFloat() / totalWindowMs).coerceIn(0f, 1f)
+                val animatedFraction by animateFloatAsState(
+                  targetValue = fraction,
+                  animationSpec = tween(if (reduced) 0 else 520),
+                  label = "lockerCountdownFraction",
+                )
                 val expired = remainingMs <= 0L
                 val fg = if (expired) palette.dangerFg else palette.warningFg
                 val bg = if (expired) palette.dangerBg else palette.warningBg
                 Surface(
-                  shape = RoundedCornerShape(14.dp),
+                  shape = RoundedCornerShape(16.dp),
                   color = bg,
                   border = BorderStroke(1.dp, fg.copy(alpha = 0.45f)),
                   modifier = Modifier.fillMaxWidth().testTag("tracking_locker_countdown"),
@@ -456,7 +460,7 @@ fun TrackingScreen(
                       }
                     }
                     LinearProgressIndicator(
-                      progress = { fraction },
+                      progress = { animatedFraction },
                       modifier = Modifier.fillMaxWidth().height(6.dp),
                       color = fg,
                       trackColor = fg.copy(alpha = 0.18f),
@@ -498,9 +502,10 @@ fun TrackingScreen(
                 .fillMaxWidth()
                 .widthIn(max = 840.dp)
                 .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)),
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
+            shadowElevation = 0.5.dp,
           ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
               Text("Etykieta i kod przesyłki", style = MaterialTheme.typography.titleLarge)
@@ -592,9 +597,10 @@ fun TrackingScreen(
         ZippEntrance(delayMs = 100) {
           Surface(
             modifier = Modifier.fillMaxWidth().widthIn(max = 840.dp),
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
+            shadowElevation = 0.5.dp,
           ) {
             Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
               Text("Historia zdarzeń (${history.size})", style = MaterialTheme.typography.titleLarge)
@@ -623,14 +629,24 @@ private val MILESTONES = listOf(
 )
 
 @Composable
-private fun DeliveryMilestoneStrip(status: ShipmentStatus, @Suppress("UNUSED_PARAMETER") reduced: Boolean) {
+private fun DeliveryMilestoneStrip(status: ShipmentStatus, reduced: Boolean) {
   val palette = LocalZippColors.current
   val currentOrder = status.stepOrder
 
   Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-      MILESTONES.forEach { m ->
+      MILESTONES.forEachIndexed { idx, m ->
         val reached = currentOrder >= m.minOrder
+        val barColor by animateColorAsState(
+          targetValue = if (reached) ZippOrange else MaterialTheme.colorScheme.surfaceVariant,
+          animationSpec = tween(durationMillis = if (reduced) 0 else 280, delayMillis = if (reduced) 0 else idx * 55),
+          label = "milestoneBar_$idx",
+        )
+        val labelColor by animateColorAsState(
+          targetValue = if (reached) palette.orangeFg else MaterialTheme.colorScheme.onSurfaceVariant,
+          animationSpec = tween(durationMillis = if (reduced) 0 else 280, delayMillis = if (reduced) 0 else idx * 55),
+          label = "milestoneLabel_$idx",
+        )
         Column(
           modifier = Modifier.weight(1f),
           verticalArrangement = Arrangement.spacedBy(5.dp),
@@ -640,14 +656,14 @@ private fun DeliveryMilestoneStrip(status: ShipmentStatus, @Suppress("UNUSED_PAR
               Modifier
                 .fillMaxWidth()
                 .height(6.dp)
-                .clip(RoundedCornerShape(3.dp))
-                .background(if (reached) ZippOrange else MaterialTheme.colorScheme.surfaceVariant)
+                .clip(RoundedCornerShape(999.dp))
+                .background(barColor)
           )
           Text(
             m.label,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = if (reached) FontWeight.Bold else FontWeight.Normal,
-            color = if (reached) palette.orangeFg else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = labelColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Start,

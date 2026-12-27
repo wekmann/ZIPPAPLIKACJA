@@ -40,6 +40,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
 enum class AppDestination(val route: String) {
@@ -64,6 +65,9 @@ class ZippViewModel @JvmOverloads constructor(
 
   private val _isCloudSynced = MutableStateFlow(false)
   val isCloudSynced: StateFlow<Boolean> = _isCloudSynced.asStateFlow()
+
+  private val _isInitialSyncPending = MutableStateFlow(true)
+  val isInitialSyncPending: StateFlow<Boolean> = _isInitialSyncPending.asStateFlow()
 
   private val _cloudSyncError = MutableStateFlow<String?>(null)
   val cloudSyncError: StateFlow<String?> = _cloudSyncError.asStateFlow()
@@ -191,13 +195,26 @@ class ZippViewModel @JvmOverloads constructor(
     ensureProfileJob =
       viewModelScope.launch {
         _cloudSyncError.value = null
-        val retryDelays = listOf(0L, 1200L, 2500L)
+        // Guarantee email & verification claims are hydrated for both Google and e-mail/password accounts.
+        val resolvedUser =
+          if (firebaseUser.email.isNullOrBlank() || !firebaseUser.isEmailVerified) {
+            runCatching {
+              firebaseUser.reload().await()
+              firebaseUser.getIdToken(true).await()
+              Firebase.auth.currentUser ?: firebaseUser
+            }.getOrDefault(firebaseUser)
+          } else {
+            firebaseUser
+          }
+        lastFirebaseUser = resolvedUser
+
+        val retryDelays = listOf(0L, 1000L, 2200L)
         var cloudProfile: com.example.data.firebase.CloudUserProfile? = null
         var lastError: Throwable? = null
 
         for (waitMs in retryDelays) {
           if (waitMs > 0L) delay(waitMs)
-          val result = cloudRepo.ensureUserProfile(firebaseUser)
+          val result = cloudRepo.ensureUserProfile(resolvedUser)
           if (result.isSuccess) {
             cloudProfile = result.getOrNull()
             lastError = null
@@ -208,21 +225,22 @@ class ZippViewModel @JvmOverloads constructor(
         }
 
         _isCloudSynced.value = cloudProfile != null
+        _isInitialSyncPending.value = false
         _cloudSyncError.value =
           if (cloudProfile != null) null
           else lastError?.let { FirestoreSyncRepository.formatFirestoreErrorPl(it) }
             ?: "Nie udało się połączyć z bazą Zipp."
 
         val isBootstrapAdmin =
-          firebaseUser.isEmailVerified && FirestoreSyncRepository.isBootstrapAdminEmail(firebaseUser.email)
+          resolvedUser.isEmailVerified && FirestoreSyncRepository.isBootstrapAdminEmail(resolvedUser.email)
         val parsedRole =
           cloudProfile?.role?.let { raw -> enumValues<UserRole>().firstOrNull { it.name == raw } }
             ?: if (isBootstrapAdmin) UserRole.ADMIN else UserRole.CUSTOMER
         val local =
           repository.upsertGoogleUser(
-            fullName = cloudProfile?.fullName?.ifBlank { firebaseUser.displayName.orEmpty() }
-              ?: firebaseUser.displayName.orEmpty(),
-            email = firebaseUser.email.orEmpty(),
+            fullName = cloudProfile?.fullName?.ifBlank { resolvedUser.displayName.orEmpty() }
+              ?: resolvedUser.displayName.orEmpty(),
+            email = resolvedUser.email.orEmpty(),
             cloudRole = parsedRole,
             canSort = cloudProfile?.canSort ?: isBootstrapAdmin,
             canDeliver = cloudProfile?.canDeliver ?: isBootstrapAdmin,
@@ -235,7 +253,7 @@ class ZippViewModel @JvmOverloads constructor(
         profileSyncJob =
           viewModelScope.launch {
             cloudRepo.observeMyProfile(
-              uid = firebaseUser.uid,
+              uid = resolvedUser.uid,
               onError = { msg -> _cloudSyncError.value = msg },
             ).collect { liveProfile ->
               if (liveProfile != null) {
@@ -245,8 +263,8 @@ class ZippViewModel @JvmOverloads constructor(
                   enumValues<UserRole>().firstOrNull { it.name == liveProfile.role } ?: UserRole.CUSTOMER
                 val syncedLocal =
                   repository.upsertGoogleUser(
-                    fullName = liveProfile.fullName.ifBlank { firebaseUser.displayName.orEmpty() },
-                    email = firebaseUser.email.orEmpty(),
+                    fullName = liveProfile.fullName.ifBlank { resolvedUser.displayName.orEmpty() },
+                    email = resolvedUser.email.orEmpty(),
                     cloudRole = liveRole,
                     canSort = liveProfile.canSort,
                     canDeliver = liveProfile.canDeliver,
@@ -262,9 +280,9 @@ class ZippViewModel @JvmOverloads constructor(
         cloudSyncJob =
           viewModelScope.launch {
             cloudRepo.observeMySharedShipments(
-              uid = firebaseUser.uid,
-              email = firebaseUser.email.orEmpty(),
-              isEmailVerified = firebaseUser.isEmailVerified,
+              uid = resolvedUser.uid,
+              email = resolvedUser.email.orEmpty(),
+              isEmailVerified = resolvedUser.isEmailVerified,
               onError = { msg -> _cloudSyncError.value = msg },
             ).collect { snapshot ->
               val cloudList = snapshot.items
@@ -272,7 +290,7 @@ class ZippViewModel @JvmOverloads constructor(
               repository.upsertCloudShipments(
                 cloudList = cloudList,
                 localUser = activeLocal,
-                firebaseUid = firebaseUser.uid,
+                firebaseUid = resolvedUser.uid,
               )
 
               val cloudTrackings = cloudList.map { it.trackingNumber }.toSet()
@@ -284,7 +302,7 @@ class ZippViewModel @JvmOverloads constructor(
               }
 
               // Retry ONLY parcels explicitly created locally while offline / failed to upload.
-              val myEmail = firebaseUser.email.orEmpty().trim()
+              val myEmail = resolvedUser.email.orEmpty().trim()
               val remainingPending = pendingUploads - cloudTrackings
               if (remainingPending.isNotEmpty()) {
                 val unsyncedLocal =
@@ -383,6 +401,7 @@ class ZippViewModel @JvmOverloads constructor(
     lastFirebaseUser = null
     attemptedAutoUploads.clear()
     _isCloudSynced.value = false
+    _isInitialSyncPending.value = true
     _cloudSyncError.value = null
     viewModelScope.launch {
       repository.logout()

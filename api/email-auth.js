@@ -88,12 +88,22 @@ function parseServiceAccount() {
   return parsed;
 }
 
+function cleanEnvValue(name) {
+  return (process.env[name] || "").trim().replace(/^["']|["']$/g, "").trim();
+}
+
 function getEmailProviderConfig() {
-  const brevoKey = (process.env.BREVO_API_KEY || "").trim();
-  const resendKey = (process.env.RESEND_API_KEY || "").trim();
-  const emailFrom = (process.env.EMAIL_FROM || "").trim();
+  const brevoKey = cleanEnvValue("BREVO_API_KEY");
+  const resendKey = cleanEnvValue("RESEND_API_KEY");
+  const emailFrom = cleanEnvValue("EMAIL_FROM");
 
   if (brevoKey) {
+    if (brevoKey.startsWith("xsmtpsib-")) {
+      return {
+        error:
+          "W BREVO_API_KEY wklejono klucz SMTP (xsmtpsib-...). W Brevo wejdź w Settings -> SMTP & API -> zakładka API Keys i wygeneruj klucz zaczynający się od xkeysib-...",
+      };
+    }
     if (!emailFrom) {
       return { error: "Brak zmiennej EMAIL_FROM na Vercel (wymagana dla Brevo — wpisz swój zweryfikowany adres e-mail)." };
     }
@@ -167,9 +177,15 @@ function firestoreDocUrl(sa, collection, docId) {
 function toFsFields(obj) {
   const fields = {};
   for (const [k, v] of Object.entries(obj)) {
-    if (typeof v === "string") fields[k] = { stringValue: v };
-    else if (typeof v === "boolean") fields[k] = { booleanValue: v };
-    else if (typeof v === "number" && Number.isFinite(v)) fields[k] = { integerValue: String(Math.trunc(v)) };
+    if (v && typeof v === "object" && typeof v.__timestamp === "string") {
+      fields[k] = { timestampValue: v.__timestamp };
+    } else if (typeof v === "string") {
+      fields[k] = { stringValue: v };
+    } else if (typeof v === "boolean") {
+      fields[k] = { booleanValue: v };
+    } else if (typeof v === "number" && Number.isFinite(v)) {
+      fields[k] = { integerValue: String(Math.trunc(v)) };
+    }
   }
   return { fields };
 }
@@ -324,7 +340,13 @@ async function sendOtpEmail(emailCfg, toEmail, code) {
     });
     if (!resp.ok) {
       const errData = await resp.json().catch(() => ({}));
-      throw new Error(errData?.message || `Błąd wysyłki e-maila przez Brevo (${resp.status}).`);
+      const rawMsg = String(errData?.message || "");
+      if (rawMsg.toLowerCase().includes("key not found") || resp.status === 401) {
+        throw new Error(
+          "Brevo odrzuciło klucz (Key not found). Sprawdź zmienną BREVO_API_KEY na Vercel — użyj klucza z zakładki API Keys (xkeysib-...), bez cudzysłowów i spacji, a potem kliknij Redeploy.",
+        );
+      }
+      throw new Error(rawMsg || `Błąd wysyłki e-maila przez Brevo (${resp.status}).`);
     }
     return;
   }
@@ -587,6 +609,20 @@ module.exports = async function handler(req, res) {
         lockedUntilMs: 0,
         createdAtMs: nowMs,
         updatedAtMs: nowMs,
+      });
+
+      const isoNow = new Date(nowMs).toISOString();
+      await fsSet(sa, accessToken, "users", uid, {
+        userId: uid,
+        fullName: displayName,
+        email,
+        role: "CUSTOMER",
+        canSort: false,
+        canDeliver: false,
+        adminAccess: false,
+        accountActive: true,
+        createdAt: { __timestamp: isoNow },
+        updatedAt: { __timestamp: isoNow },
       });
 
       await fsDelete(sa, accessToken, "email_otp_challenges", keyHash);

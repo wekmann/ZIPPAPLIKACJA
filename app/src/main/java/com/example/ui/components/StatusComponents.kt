@@ -79,26 +79,31 @@ fun statusIcon(status: ShipmentStatus): ImageVector =
 @Composable
 fun ShipmentStatusBadge(
   status: ShipmentStatus,
-  @Suppress("UNUSED_PARAMETER") animatePulse: Boolean = false,
+  animatePulse: Boolean = false,
   modifier: Modifier = Modifier,
 ) {
   val (fg, bg) = statusColors(status)
+  val isLive = animatePulse && status != ShipmentStatus.DELIVERED && status != ShipmentStatus.RETURNED_TO_SENDER
   Surface(
     modifier = modifier,
-    shape = RoundedCornerShape(6.dp),
+    shape = RoundedCornerShape(999.dp),
     color = bg,
   ) {
     Row(
-      modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+      modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-      Icon(
-        imageVector = statusIcon(status),
-        contentDescription = null,
-        tint = fg,
-        modifier = Modifier.size(13.dp),
-      )
+      if (isLive) {
+        PulsingStatusDot(color = fg, size = 6.dp, animate = true)
+      } else {
+        Icon(
+          imageVector = statusIcon(status),
+          contentDescription = null,
+          tint = fg,
+          modifier = Modifier.size(13.dp),
+        )
+      }
       Text(
         text = status.labelPl,
         style = MaterialTheme.typography.labelSmall,

@@ -87,7 +87,7 @@ fun ZippLabelPreviewCard(
   Surface(
     modifier = modifier.fillMaxWidth(),
     color = Color.White,
-    shape = RoundedCornerShape(6.dp),
+    shape = RoundedCornerShape(14.dp),
     shadowElevation = 2.dp,
   ) {
     Box(
@@ -399,8 +399,8 @@ fun DigitalCodeBadgeCard(
   Surface(
     modifier = modifier.fillMaxWidth(),
     color = Color.White,
-    shape = RoundedCornerShape(18.dp),
-    border = BorderStroke(1.5.dp, ZippOrange.copy(alpha = 0.4f)),
+    shape = RoundedCornerShape(24.dp),
+    border = BorderStroke(1.5.dp, ZippOrange.copy(alpha = 0.35f)),
     shadowElevation = 2.dp,
   ) {
     Column(
@@ -422,7 +422,7 @@ fun DigitalCodeBadgeCard(
       // Prominent numeric code box for writing on the parcel with a marker
       Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(20.dp),
         color = ZippInk,
       ) {
         Column(
@@ -491,7 +491,7 @@ fun DigitalCodeBadgeCard(
       // Clear 3-step marker instructions
       Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(16.dp),
         color = ZippOrangeSoft.copy(alpha = 0.6f),
       ) {
         Column(
@@ -510,8 +510,8 @@ fun DigitalCodeBadgeCard(
           onCopied()
         },
         colors = ButtonDefaults.buttonColors(containerColor = ZippOrange),
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.fillMaxWidth().height(48.dp),
+        shape = RoundedCornerShape(999.dp),
+        modifier = Modifier.fillMaxWidth().height(50.dp),
       ) {
         Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
@@ -534,7 +534,7 @@ fun DigitalCodeBadgeCard(
             modifier = Modifier.size(58.dp),
           )
         } else {
-          Box(modifier = Modifier.size(58.dp).background(Color(0xFFF2F2F2), RoundedCornerShape(6.dp)))
+          Box(modifier = Modifier.size(58.dp).background(Color(0xFFF2F2F2), RoundedCornerShape(12.dp)))
         }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
           Text("Numer przesyłki (do śledzenia):", fontFamily = SpaceGrotesk, fontSize = 11.sp, color = Color.Gray)

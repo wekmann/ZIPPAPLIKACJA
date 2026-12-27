@@ -4,11 +4,14 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -40,7 +43,6 @@ import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.Button
@@ -66,7 +68,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -84,10 +85,11 @@ import com.example.data.local.ShipmentEntity
 import com.example.data.local.UserEntity
 import com.example.data.model.ShipmentStatus
 import com.example.ui.components.ShipmentStatusBadge
+import com.example.ui.components.ZippAnimatedCounter
 import com.example.ui.components.ZippEntrance
 import com.example.ui.components.zippPressClickable
-import com.example.ui.theme.LocalReducedMotion
 import com.example.ui.theme.LocalZippColors
+import com.example.ui.theme.RobotoMono
 import com.example.ui.theme.ZippOrange
 import com.example.util.RemoteAppUpdate
 import com.example.util.UpdateCheckState
@@ -171,16 +173,19 @@ fun AccountScreen(
         ZippEntrance(delayMs = 0) {
           Surface(
             modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
+            shadowElevation = 1.dp,
           ) {
             Column {
               Box(
                 modifier =
                   Modifier
                     .fillMaxWidth()
-                    .height(3.dp)
+                    .padding(horizontal = 22.dp)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(bottomStart = 999.dp, bottomEnd = 999.dp))
                     .background(ZippOrange),
               )
               Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -190,7 +195,7 @@ fun AccountScreen(
                   horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                   Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(18.dp),
                     color = palette.orangeBg,
                     modifier = Modifier.size(56.dp),
                   ) {
@@ -223,7 +228,7 @@ fun AccountScreen(
                       horizontalArrangement = Arrangement.spacedBy(8.dp),
                       verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                      Surface(shape = RoundedCornerShape(6.dp), color = palette.orangeBg) {
+                      Surface(shape = RoundedCornerShape(999.dp), color = palette.orangeBg) {
                         Text(
                           "Klient Zipp",
                           style = MaterialTheme.typography.labelSmall,
@@ -233,30 +238,49 @@ fun AccountScreen(
                           modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                         )
                       }
-                      Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                      ) {
-                        Icon(
-                          if (isCloudSynced) Icons.Outlined.CloudDone else Icons.Outlined.PhoneAndroid,
-                          contentDescription = null,
-                          tint = if (isCloudSynced) palette.successFg else MaterialTheme.colorScheme.onSurfaceVariant,
-                          modifier = Modifier.size(16.dp),
-                        )
-                        Text(
-                          if (isCloudSynced) "Synchronizacja w chmurze" else "Łączenie z chmurą...",
-                          style = MaterialTheme.typography.labelSmall,
-                          color = if (isCloudSynced) palette.successFg else MaterialTheme.colorScheme.onSurfaceVariant,
-                          maxLines = 1,
-                        )
+                      AnimatedContent(
+                        targetState = isCloudSynced,
+                        transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
+                        label = "accountCloudSyncBadge",
+                      ) { synced ->
+                        Row(
+                          verticalAlignment = Alignment.CenterVertically,
+                          horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                          if (synced) {
+                            Icon(
+                              Icons.Outlined.CloudDone,
+                              contentDescription = null,
+                              tint = palette.successFg,
+                              modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                              "Zsynchronizowano",
+                              style = MaterialTheme.typography.labelSmall,
+                              color = palette.successFg,
+                              maxLines = 1,
+                            )
+                          } else {
+                            CircularProgressIndicator(
+                              modifier = Modifier.size(13.dp),
+                              strokeWidth = 1.8.dp,
+                              color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                              "Synchronizacja…",
+                              style = MaterialTheme.typography.labelSmall,
+                              color = MaterialTheme.colorScheme.onSurfaceVariant,
+                              maxLines = 1,
+                            )
+                          }
+                        }
                       }
                     }
                   }
                 }
                 if (!isCloudSynced) {
                   Text(
-                    cloudSyncError
-                      ?: "Połączenie z bazą Zipp jest w trakcie lub offline. Przesyłki zsynchronizują się automatycznie po odzyskaniu dostępu do sieci.",
+                    cloudSyncError ?: "Brak połączenia z bazą.",
                     style = MaterialTheme.typography.bodySmall,
                     color = if (cloudSyncError != null) palette.dangerFg else MaterialTheme.colorScheme.onSurfaceVariant,
                   )
@@ -315,9 +339,10 @@ fun AccountScreen(
                 .fillMaxWidth()
                 .widthIn(max = 760.dp)
                 .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)),
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
+            shadowElevation = 0.5.dp,
           ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
               Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -331,7 +356,7 @@ fun AccountScreen(
               }
               if (myShipments.isEmpty()) {
                 Text(
-                  "Nie masz jeszcze przypisanych przesyłek. Nadaj paczkę w zakładce Nadaj.",
+                  "Brak przesyłek.",
                   style = MaterialTheme.typography.bodySmall,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -344,7 +369,7 @@ fun AccountScreen(
                     modifier =
                       Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(16.dp))
                         .zippPressClickable { onOpenTracking(s.trackingNumber) }
                         .padding(vertical = 8.dp, horizontal = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -353,6 +378,7 @@ fun AccountScreen(
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                       Text(
                         ZippFormatters.groupTracking(s.trackingNumber),
+                        fontFamily = RobotoMono,
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
@@ -401,9 +427,10 @@ fun AccountScreen(
               .fillMaxWidth()
               .widthIn(max = 760.dp)
               .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)),
-          shape = RoundedCornerShape(10.dp),
+          shape = RoundedCornerShape(24.dp),
           color = MaterialTheme.colorScheme.surface,
-          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
+          shadowElevation = 0.5.dp,
         ) {
           Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
@@ -444,7 +471,7 @@ fun AccountScreen(
 
             // Live system notifications status strip + enable/check action
             Surface(
-              shape = RoundedCornerShape(12.dp),
+              shape = RoundedCornerShape(16.dp),
               color = if (notifsEnabled) palette.successBg else palette.warningBg,
               border =
                 BorderStroke(
@@ -458,22 +485,15 @@ fun AccountScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
               ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                  Text(
-                    if (notifsEnabled) "Powiadomienia włączone" else "Powiadomienia wyłączone",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = if (notifsEnabled) palette.successFg else palette.warningFg,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                  )
-                  Text(
-                    if (notifsEnabled) "Alerty o paczkach i odbiorze z automatu pojawią się na pasku."
-                    else "Włącz zgodę Android, aby dostawać powiadomienia o statusach.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                  )
-                }
+                Text(
+                  if (notifsEnabled) "Powiadomienia włączone" else "Powiadomienia wyłączone",
+                  style = MaterialTheme.typography.labelLarge,
+                  fontWeight = FontWeight.Bold,
+                  color = if (notifsEnabled) palette.successFg else palette.warningFg,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                  modifier = Modifier.weight(1f),
+                )
                 if (notifsEnabled) {
                   OutlinedButton(
                     onClick = onSendCheckNotification,
@@ -518,7 +538,7 @@ fun AccountScreen(
                   modifier =
                     Modifier
                       .fillMaxWidth()
-                      .clip(RoundedCornerShape(12.dp))
+                      .clip(RoundedCornerShape(16.dp))
                       .zippPressClickable {
                         if (!n.isRead) onMarkNotificationRead(n.id)
                         onOpenTracking(n.trackingNumber)
@@ -569,9 +589,10 @@ fun AccountScreen(
       ZippEntrance(delayMs = 150) {
         Surface(
           modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
-          shape = RoundedCornerShape(10.dp),
+          shape = RoundedCornerShape(24.dp),
           color = MaterialTheme.colorScheme.surface,
-          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
+          shadowElevation = 0.5.dp,
         ) {
           Row(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -581,7 +602,7 @@ fun AccountScreen(
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
               Text("Logo mono na etykietach PDF", style = MaterialTheme.typography.titleMedium)
               Text(
-                "Czarno-białe logo zoptymalizowane pod drukarki termiczne 100×150 mm.",
+                "Druk termiczny 100×150 mm",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
@@ -600,9 +621,10 @@ fun AccountScreen(
       ZippEntrance(delayMs = 55) {
         Surface(
           modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
-          shape = RoundedCornerShape(10.dp),
+          shape = RoundedCornerShape(24.dp),
           color = MaterialTheme.colorScheme.surface,
-          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
+          shadowElevation = 0.5.dp,
         ) {
           Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -635,9 +657,10 @@ fun AccountScreen(
               .fillMaxWidth()
               .widthIn(max = 760.dp)
               .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)),
-          shape = RoundedCornerShape(10.dp),
+          shape = RoundedCornerShape(24.dp),
           color = MaterialTheme.colorScheme.surface,
-          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
+          shadowElevation = 0.5.dp,
         ) {
           Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
@@ -678,7 +701,7 @@ fun AccountScreen(
             when (updateState) {
               is UpdateCheckState.UpdateAvailable -> {
                 Surface(
-                  shape = RoundedCornerShape(12.dp),
+                  shape = RoundedCornerShape(16.dp),
                   color = palette.orangeBg,
                   border = BorderStroke(1.dp, ZippOrange.copy(alpha = 0.45f)),
                   modifier = Modifier.fillMaxWidth(),
@@ -724,7 +747,7 @@ fun AccountScreen(
               }
               is UpdateCheckState.NotConfigured -> {
                 Text(
-                  "Podaj repozytorium GitHub (np. login/zipp), aby sprawdzać nowe wydania APK.",
+                  "Podaj repozytorium GitHub (np. login/zipp).",
                   style = MaterialTheme.typography.bodySmall,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -784,23 +807,23 @@ fun AccountScreen(
 @Composable
 private fun AccountStatPill(label: String, count: Int, modifier: Modifier = Modifier) {
   val palette = LocalZippColors.current
-  val reduced = LocalReducedMotion.current
-  val animated by animateIntAsState(
-    targetValue = count,
-    animationSpec = tween(if (reduced) 0 else 420),
-    label = "accountStat",
-  )
   Surface(
     modifier = modifier,
-    shape = RoundedCornerShape(10.dp),
+    shape = RoundedCornerShape(22.dp),
     color = MaterialTheme.colorScheme.surface,
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
+    shadowElevation = 0.5.dp,
   ) {
     Column(
       modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
       verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-      Text("$animated", style = MaterialTheme.typography.headlineMedium, color = palette.orangeFg)
+      ZippAnimatedCounter(
+        count = count,
+        color = palette.orangeFg,
+        fontSize = MaterialTheme.typography.headlineMedium.fontSize,
+        fontWeight = MaterialTheme.typography.headlineMedium.fontWeight ?: FontWeight.Bold,
+      )
       Text(
         label,
         style = MaterialTheme.typography.labelSmall,

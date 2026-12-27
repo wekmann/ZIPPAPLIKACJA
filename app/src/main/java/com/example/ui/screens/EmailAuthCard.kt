@@ -1,18 +1,29 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -56,6 +67,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.auth.EmailOtpClient
 import com.example.ui.components.ZippAnimatedReveal
+import com.example.ui.components.ZippSlidingProgressTrack
+import com.example.ui.theme.LocalReducedMotion
 import com.example.ui.theme.LocalZippColors
 import com.example.ui.theme.ZippOrange
 import com.example.util.ZippFormatters
@@ -107,9 +120,10 @@ fun EmailAuthCard(
   }
 
   Surface(
-    shape = RoundedCornerShape(12.dp),
+    shape = RoundedCornerShape(24.dp),
     color = MaterialTheme.colorScheme.surface,
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
+    shadowElevation = 1.dp,
     modifier =
       modifier
         .fillMaxWidth()
@@ -119,41 +133,83 @@ fun EmailAuthCard(
       modifier = Modifier.padding(14.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      // Segmented Login / Register switcher
-      Row(
+      val reduced = LocalReducedMotion.current
+      // Smooth sliding Login / Register switcher
+      BoxWithConstraints(
         modifier =
           Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(999.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+            .padding(4.dp),
       ) {
-        ModeSegmentButton(
-          label = "Zaloguj się",
-          selected = mode == EmailAuthMode.LOGIN,
-          enabled = enabled && !isBusy,
-          onClick = {
-            mode = EmailAuthMode.LOGIN
-            clearNotice()
-            onClearExternalError()
-          },
-          modifier = Modifier.weight(1f).testTag("email_auth_mode_login"),
+        val pillWidth = (maxWidth - 4.dp) / 2f
+        val offsetX by animateDpAsState(
+          targetValue = if (mode == EmailAuthMode.LOGIN) 0.dp else pillWidth + 4.dp,
+          animationSpec = spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMedium),
+          label = "authSegmentOffset",
         )
-        ModeSegmentButton(
-          label = "Rejestracja",
-          selected = mode == EmailAuthMode.REGISTER,
-          enabled = enabled && !isBusy,
-          onClick = {
-            mode = EmailAuthMode.REGISTER
-            clearNotice()
-            onClearExternalError()
-          },
-          modifier = Modifier.weight(1f).testTag("email_auth_mode_register"),
+        Box(
+          modifier =
+            Modifier
+              .offset(x = offsetX)
+              .width(pillWidth)
+              .height(48.dp)
+              .clip(RoundedCornerShape(999.dp))
+              .background(ZippOrange)
+        )
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          ModeSegmentButton(
+            label = "Zaloguj się",
+            selected = mode == EmailAuthMode.LOGIN,
+            enabled = enabled && !isBusy,
+            onClick = {
+              mode = EmailAuthMode.LOGIN
+              clearNotice()
+              onClearExternalError()
+            },
+            modifier = Modifier.weight(1f).testTag("email_auth_mode_login"),
+          )
+          ModeSegmentButton(
+            label = "Rejestracja",
+            selected = mode == EmailAuthMode.REGISTER,
+            enabled = enabled && !isBusy,
+            onClick = {
+              mode = EmailAuthMode.REGISTER
+              clearNotice()
+              onClearExternalError()
+            },
+            modifier = Modifier.weight(1f).testTag("email_auth_mode_register"),
+          )
+        }
+      }
+
+      ZippAnimatedReveal(visible = isBusy) {
+        ZippSlidingProgressTrack(
+          color = ZippOrange,
+          trackColor = MaterialTheme.colorScheme.surfaceVariant,
+          modifier = Modifier.fillMaxWidth().height(3.dp),
         )
       }
 
-      if (mode == EmailAuthMode.LOGIN) {
+      AnimatedContent(
+        targetState = mode,
+        transitionSpec = {
+          if (reduced) {
+            fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+          } else {
+            val dir = if (targetState.ordinal > initialState.ordinal) 1 else -1
+            (fadeIn(tween(190)) + slideInHorizontally(spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow)) { dir * it / 12 }) togetherWith
+              (fadeOut(tween(120)) + slideOutHorizontally(tween(120)) { -dir * it / 12 })
+          }
+        },
+        label = "emailAuthModeContent",
+      ) { activeMode ->
+      Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      if (activeMode == EmailAuthMode.LOGIN) {
         Row(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -181,7 +237,7 @@ fun EmailAuthCard(
           placeholder = { Text("Adres e-mail", color = MaterialTheme.colorScheme.onSurfaceVariant) },
           singleLine = true,
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-          shape = RoundedCornerShape(8.dp),
+          shape = RoundedCornerShape(16.dp),
           colors = authTextFieldColors(),
           modifier = Modifier.fillMaxWidth().testTag("onboarding_login_email_input"),
         )
@@ -207,7 +263,7 @@ fun EmailAuthCard(
               )
             }
           },
-          shape = RoundedCornerShape(8.dp),
+          shape = RoundedCornerShape(16.dp),
           colors = authTextFieldColors(),
           modifier = Modifier.fillMaxWidth().testTag("onboarding_login_password_input"),
         )
@@ -239,7 +295,7 @@ fun EmailAuthCard(
               isBusy = false
             }
           },
-          shape = RoundedCornerShape(8.dp),
+          shape = RoundedCornerShape(999.dp),
           colors =
             ButtonDefaults.buttonColors(
               containerColor = ZippOrange,
@@ -297,23 +353,32 @@ fun EmailAuthCard(
 
         RegistrationStepper(currentStep = regStep)
 
-        when (regStep) {
+        AnimatedContent(
+          targetState = regStep,
+          transitionSpec = {
+            if (reduced) {
+              fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+            } else {
+              val dir = if (targetState.ordinal > initialState.ordinal) 1 else -1
+              (fadeIn(tween(190)) + slideInHorizontally(spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow)) { dir * it / 10 }) togetherWith
+                (fadeOut(tween(120)) + slideOutHorizontally(tween(120)) { -dir * it / 10 })
+            }
+          },
+          label = "emailRegStep",
+        ) { activeStep ->
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        when (activeStep) {
           EmailRegisterStep.ENTER_EMAIL -> {
-            Text(
-              text = "Po wpisaniu adresu wyślemy kod 6-cyfrowy, a po jego potwierdzeniu ustawisz i potwierdzisz swoje hasło.",
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
             OutlinedTextField(
               value = emailInput,
               onValueChange = {
                 emailInput = it
                 clearNotice()
               },
-              placeholder = { Text("Adres e-mail (np. wp.pl, onet.pl, o2.pl)", color = MaterialTheme.colorScheme.onSurfaceVariant) },
+              placeholder = { Text("Adres e-mail", color = MaterialTheme.colorScheme.onSurfaceVariant) },
               singleLine = true,
               keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-              shape = RoundedCornerShape(8.dp),
+              shape = RoundedCornerShape(16.dp),
               colors = authTextFieldColors(),
               modifier = Modifier.fillMaxWidth().testTag("onboarding_email_otp_input"),
             )
@@ -347,7 +412,7 @@ fun EmailAuthCard(
                   isBusy = false
                 }
               },
-              shape = RoundedCornerShape(8.dp),
+              shape = RoundedCornerShape(999.dp),
               border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
               colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
               modifier = Modifier.fillMaxWidth().height(50.dp).testTag("onboarding_send_otp_button"),
@@ -371,7 +436,7 @@ fun EmailAuthCard(
               placeholder = { Text("Kod 6-cyfrowy", color = MaterialTheme.colorScheme.onSurfaceVariant) },
               singleLine = true,
               keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-              shape = RoundedCornerShape(8.dp),
+              shape = RoundedCornerShape(16.dp),
               colors = authTextFieldColors(),
               modifier = Modifier.fillMaxWidth().testTag("onboarding_otp_code_input"),
             )
@@ -403,7 +468,7 @@ fun EmailAuthCard(
                   isBusy = false
                 }
               },
-              shape = RoundedCornerShape(8.dp),
+              shape = RoundedCornerShape(999.dp),
               colors = ButtonDefaults.buttonColors(containerColor = ZippOrange, contentColor = Color.White),
               modifier = Modifier.fillMaxWidth().height(50.dp).testTag("onboarding_verify_otp_button"),
             ) {
@@ -454,7 +519,7 @@ fun EmailAuthCard(
                   )
                 }
               },
-              shape = RoundedCornerShape(8.dp),
+              shape = RoundedCornerShape(16.dp),
               colors = authTextFieldColors(),
               modifier = Modifier.fillMaxWidth().testTag("onboarding_reg_password_input"),
             )
@@ -487,7 +552,7 @@ fun EmailAuthCard(
                 } else {
                   null
                 },
-              shape = RoundedCornerShape(8.dp),
+              shape = RoundedCornerShape(16.dp),
               colors = authTextFieldColors(),
               modifier = Modifier.fillMaxWidth().testTag("onboarding_reg_password_confirm_input"),
             )
@@ -530,13 +595,15 @@ fun EmailAuthCard(
                   isBusy = false
                 }
               },
-              shape = RoundedCornerShape(8.dp),
+              shape = RoundedCornerShape(999.dp),
               colors = ButtonDefaults.buttonColors(containerColor = ZippOrange, contentColor = Color.White),
               modifier = Modifier.fillMaxWidth().height(50.dp).testTag("onboarding_complete_reg_button"),
             ) {
               Text(if (isBusy) "Tworzenie konta..." else "Utwórz konto")
             }
           }
+        }
+        }
         }
 
         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -556,13 +623,15 @@ fun EmailAuthCard(
           }
         }
       }
+      }
+      }
 
       ZippAnimatedReveal(visible = noticeText != null) {
         val bg = if (isSuccessNotice) palette.successBg else palette.warningBg
         val border = if (isSuccessNotice) palette.successFg.copy(alpha = 0.45f) else palette.warningFg.copy(alpha = 0.45f)
         val textCol = if (isSuccessNotice) palette.successFg else palette.warningFg
         Surface(
-          shape = RoundedCornerShape(8.dp),
+          shape = RoundedCornerShape(16.dp),
           color = bg,
           border = BorderStroke(1.dp, border),
           modifier = Modifier.fillMaxWidth(),
@@ -588,20 +657,24 @@ private fun ModeSegmentButton(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val textColor by animateColorAsState(
+    targetValue = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+    animationSpec = tween(160),
+    label = "segTextColor",
+  )
   Box(
     contentAlignment = Alignment.Center,
     modifier =
       modifier
         .height(48.dp)
-        .clip(RoundedCornerShape(6.dp))
-        .background(if (selected) ZippOrange else Color.Transparent)
+        .clip(RoundedCornerShape(999.dp))
         .clickable(enabled = enabled, onClick = onClick),
   ) {
     Text(
       text = label,
       style = MaterialTheme.typography.labelLarge,
       fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-      color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+      color = textColor,
       maxLines = 1,
     )
   }

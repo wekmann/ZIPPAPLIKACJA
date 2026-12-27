@@ -59,7 +59,7 @@ fun ZippLogoMark(
     val k = s / 96f
     drawRoundRect(
       color = bg,
-      cornerRadius = CornerRadius(24f * k, 24f * k),
+      cornerRadius = CornerRadius(30f * k, 30f * k),
     )
     val zPath =
       Path().apply {

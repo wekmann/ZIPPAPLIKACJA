@@ -18,6 +18,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -31,6 +33,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.Home
@@ -55,8 +58,10 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -68,6 +73,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -91,6 +97,7 @@ import com.example.ui.screens.CreateShipmentScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.OnboardingAuthScreen
 import com.example.ui.screens.TrackingScreen
+import com.example.ui.components.ZippLaunchSplash
 import com.example.ui.theme.LocalReducedMotion
 import com.example.ui.theme.LocalZippColors
 import com.example.ui.theme.ZippOrange
@@ -198,6 +205,7 @@ private fun ZippRoot(
       }
     }
     firebaseUser = runCatching { Firebase.auth.currentUser }.getOrNull()
+    kotlinx.coroutines.delay(380L)
     purgeReady = true
   }
 
@@ -215,7 +223,7 @@ private fun ZippRoot(
   val activeUser = firebaseUser
   val sessionKey = when {
     !purgeReady -> "loading"
-    activeUser != null -> "google_${activeUser.uid}"
+    activeUser != null -> "auth_${activeUser.uid}"
     else -> "signed_out"
   }
 
@@ -224,12 +232,13 @@ private fun ZippRoot(
     targetState = sessionKey,
     transitionSpec = {
       if (reduced) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
-      else fadeIn(tween(220)) togetherWith fadeOut(tween(150))
+      else (fadeIn(tween(300)) + scaleIn(initialScale = 0.96f, animationSpec = tween(300))) togetherWith
+        (fadeOut(tween(200)) + scaleOut(targetScale = 1.02f, animationSpec = tween(200)))
     },
     label = "authGateTransition",
   ) { keyVal ->
     if (keyVal == "loading") {
-      Box(modifier = Modifier.fillMaxSize())
+      ZippLaunchSplash()
     } else if (keyVal == "signed_out") {
       val emailOtpClient = remember { HttpEmailOtpClient() }
       OnboardingAuthScreen(
@@ -281,6 +290,7 @@ private fun ZippApp(
   val currentDest by vm.currentDest.collectAsStateWithLifecycle()
   val currentUser by vm.currentUser.collectAsStateWithLifecycle()
   val isCloudSynced by vm.isCloudSynced.collectAsStateWithLifecycle()
+  val isInitialSyncPending by vm.isInitialSyncPending.collectAsStateWithLifecycle()
   val cloudSyncError by vm.cloudSyncError.collectAsStateWithLifecycle()
   val activeTracking by vm.activeTracking.collectAsStateWithLifecycle()
   val myShipments by vm.myShipments.collectAsStateWithLifecycle()
@@ -306,12 +316,14 @@ private fun ZippApp(
   pendingUpdate?.let { remoteUpdate ->
     AlertDialog(
       onDismissRequest = { vm.dismissUpdateDialog(remoteUpdate.versionCode) },
+      shape = RoundedCornerShape(28.dp),
       icon = { Icon(Icons.Outlined.SystemUpdate, contentDescription = null, tint = ZippOrange) },
       title = { Text("Dostępna nowa wersja Zipp (${remoteUpdate.versionName})") },
       text = { Text(remoteUpdate.notes) },
       confirmButton = {
         Button(
           onClick = { vm.openUpdateDownload(context, remoteUpdate) },
+          shape = RoundedCornerShape(999.dp),
           colors = ButtonDefaults.buttonColors(containerColor = ZippOrange, contentColor = Color.White),
           modifier = Modifier.testTag("update_dialog_confirm"),
         ) {
@@ -363,15 +375,31 @@ private fun ZippApp(
 
     Scaffold(
       contentWindowInsets = WindowInsets.safeDrawing,
-      snackbarHost = { SnackbarHost(snackbarHostState) },
+      snackbarHost = {
+        SnackbarHost(snackbarHostState) { data ->
+          Snackbar(
+            snackbarData = data,
+            shape = RoundedCornerShape(18.dp),
+            containerColor = MaterialTheme.colorScheme.onSurface,
+            contentColor = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.padding(horizontal = 4.dp),
+          )
+        }
+      },
       bottomBar = {
         if (!useRail) {
-          Column {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-            NavigationBar(
-              containerColor = MaterialTheme.colorScheme.surface,
-              tonalElevation = 0.dp,
-            ) {
+          Surface(
+            color = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+            shadowElevation = 6.dp,
+            modifier = Modifier.clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)),
+          ) {
+            Column {
+              HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+              NavigationBar(
+                containerColor = MaterialTheme.colorScheme.surface,
+                tonalElevation = 0.dp,
+              ) {
             NAV_ENTRIES.forEach { item ->
               val selected = currentDest == item.dest
               val iconScale by animateFloatAsState(
@@ -418,6 +446,7 @@ private fun ZippApp(
                 modifier = Modifier.testTag(item.tag),
               )
             }
+          }
           }
           }
         }
@@ -474,8 +503,12 @@ private fun ZippApp(
                 fadeIn(tween(0)) togetherWith fadeOut(tween(0))
               } else {
                 val dir = if (targetState.ordinal > initialState.ordinal) 1 else -1
-                (fadeIn(tween(170)) + slideInHorizontally(tween(170)) { dir * it / 16 }) togetherWith
-                  (fadeOut(tween(115)) + slideOutHorizontally(tween(115)) { -dir * it / 16 })
+                (fadeIn(tween(220)) +
+                  slideInHorizontally(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) { dir * it / 10 } +
+                  scaleIn(initialScale = 0.985f, animationSpec = tween(220))) togetherWith
+                  (fadeOut(tween(140)) +
+                    slideOutHorizontally(tween(160)) { -dir * it / 12 } +
+                    scaleOut(targetScale = 0.985f, animationSpec = tween(140)))
               }
             },
             label = "mainTabTransition",
@@ -486,6 +519,8 @@ private fun ZippApp(
                   shipments = myShipments,
                   unreadNotifications = unreadCount,
                   currentUserEmail = currentUser?.email,
+                  isLoading = isInitialSyncPending,
+                  isCloudSynced = isCloudSynced,
                   onTrackSubmit = vm::openTracking,
                   onCopyCode = { code -> vm.copyText(context, "Kod Zipp", code, "Skopiowano kod $code") },
                   onGoTrack = { vm.navigate(AppDestination.TRACK) },

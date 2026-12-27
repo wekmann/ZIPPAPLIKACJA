@@ -459,7 +459,7 @@ private fun PartyBlock(
 @Composable
 private fun MetaChip(label: String, value: String) {
   Surface(
-    shape = RoundedCornerShape(8.dp),
+    shape = RoundedCornerShape(14.dp),
     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
   ) {
     Row(

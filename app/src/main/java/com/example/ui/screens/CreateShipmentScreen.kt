@@ -11,7 +11,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -85,6 +87,7 @@ import com.example.data.model.ShipmentType
 import com.example.data.repository.CreateShipmentInput
 import com.example.ui.components.DigitalCodeBadgeCard
 import com.example.ui.components.PaymentMethodBadge
+import com.example.ui.components.ZippAnimatedCheckmark
 import com.example.ui.components.ZippAnimatedReveal
 import com.example.ui.components.ZippEntrance
 import com.example.ui.components.ZippLabelPreviewCard
@@ -222,16 +225,16 @@ fun CreateShipmentScreen(
         ZippEntrance(delayMs = 0) {
           Surface(
             modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(24.dp),
             color = palette.successBg,
-            border = BorderStroke(1.dp, palette.successFg.copy(alpha = 0.4f)),
+            border = BorderStroke(1.dp, palette.successFg.copy(alpha = 0.38f)),
           ) {
             Row(
               modifier = Modifier.padding(16.dp),
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-              Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = palette.successFg, modifier = Modifier.size(32.dp))
+              ZippAnimatedCheckmark(color = palette.successFg, size = 34.dp)
               Column(modifier = Modifier.weight(1f)) {
                 Text("Przesyłka została utworzona", style = MaterialTheme.typography.titleLarge, color = palette.successFg)
                 Text(
@@ -394,9 +397,10 @@ fun CreateShipmentScreen(
             .fillMaxWidth()
             .widthIn(max = 760.dp)
             .animateContentSize(spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMedium)),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
+        shadowElevation = 1.dp,
       ) {
         AnimatedContent(
           targetState = step,
@@ -543,7 +547,7 @@ fun CreateShipmentScreen(
                               .height(boxHeight)
                               .background(
                                 if (parcelSize == s) ZippOrange else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
-                                RoundedCornerShape(4.dp),
+                                RoundedCornerShape(7.dp),
                               ),
                           contentAlignment = Alignment.Center,
                         ) {
@@ -580,10 +584,7 @@ fun CreateShipmentScreen(
                   horizontalArrangement = Arrangement.SpaceBetween,
                   verticalAlignment = Alignment.CenterVertically,
                 ) {
-                  Column(modifier = Modifier.weight(1f)) {
-                    Text("Oznaczenie KRUCHE (+5,00 PLN)", style = MaterialTheme.typography.bodyMedium)
-                    Text("Czarna etykieta ostrzegawcza na liście", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                  }
+                  Text("Oznaczenie KRUCHE (+5,00 PLN)", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                   Switch(checked = fragile, onCheckedChange = { fragile = it })
                 }
                 Row(
@@ -594,8 +595,8 @@ fun CreateShipmentScreen(
                   Text("Maskuj telefon odbiorcy na etykiecie", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                   Switch(checked = maskPhone, onCheckedChange = { maskPhone = it })
                 }
-                OutlinedTextField(referenceNumber, { referenceNumber = it }, label = { Text("Nr referencyjny (opcjonalnie)") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(notes, { notes = it }, label = { Text("Uwagi dla kuriera (opcjonalnie)") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(referenceNumber, { referenceNumber = it }, label = { Text("Nr referencyjny") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(notes, { notes = it }, label = { Text("Uwagi dla kuriera") }, modifier = Modifier.fillMaxWidth())
               }
 
               5 -> {
@@ -611,7 +612,17 @@ fun CreateShipmentScreen(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                   Text("Razem do zapłaty", style = MaterialTheme.typography.titleLarge)
-                  Text(ZippFormatters.formatPln(totalPrice), style = MaterialTheme.typography.titleLarge, color = palette.orangeFg)
+                  AnimatedContent(
+                    targetState = ZippFormatters.formatPln(totalPrice),
+                    transitionSpec = {
+                      if (reduced) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                      else (fadeIn(tween(180)) + slideInVertically(tween(180)) { -it / 2 }) togetherWith
+                        (fadeOut(tween(130)) + slideOutVertically(tween(130)) { it / 2 })
+                    },
+                    label = "summaryTotalPrice",
+                  ) { priceText ->
+                    Text(priceText, style = MaterialTheme.typography.titleLarge, color = palette.orangeFg)
+                  }
                 }
               }
 
@@ -692,7 +703,7 @@ fun CreateShipmentScreen(
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Surface(
-                  shape = RoundedCornerShape(14.dp),
+                  shape = RoundedCornerShape(18.dp),
                   color = palette.orangeBg,
                   border = BorderStroke(1.dp, ZippOrange.copy(alpha = 0.35f)),
                   modifier = Modifier.fillMaxWidth(),
@@ -718,13 +729,23 @@ fun CreateShipmentScreen(
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
                       )
                     }
-                    Text(
-                      ZippFormatters.formatPln(totalPrice),
-                      style = MaterialTheme.typography.titleLarge,
-                      color = palette.orangeFg,
-                      maxLines = 1,
-                      softWrap = false,
-                    )
+                    AnimatedContent(
+                      targetState = ZippFormatters.formatPln(totalPrice),
+                      transitionSpec = {
+                        if (reduced) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                        else (fadeIn(tween(180)) + slideInVertically(tween(180)) { -it / 2 }) togetherWith
+                          (fadeOut(tween(130)) + slideOutVertically(tween(130)) { it / 2 })
+                      },
+                      label = "paymentTotalPrice",
+                    ) { priceText ->
+                      Text(
+                        priceText,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = palette.orangeFg,
+                        maxLines = 1,
+                        softWrap = false,
+                      )
+                    }
                   }
                 }
               }
@@ -756,6 +777,7 @@ fun CreateShipmentScreen(
               step--
             },
             modifier = Modifier.weight(1f).height(52.dp).testTag("create_prev_button"),
+            shape = RoundedCornerShape(999.dp),
           ) {
             Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
@@ -764,6 +786,7 @@ fun CreateShipmentScreen(
         }
         Button(
           enabled = !busy,
+          shape = RoundedCornerShape(999.dp),
           colors = ButtonDefaults.buttonColors(containerColor = ZippOrange, contentColor = Color.White),
           onClick = {
             val err = validateCurrentStep()
@@ -812,12 +835,20 @@ fun CreateShipmentScreen(
           if (busy) {
             CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
           } else {
-            Text(
-              if (step < STEP_TITLES.lastIndex) "Dalej (${ZippFormatters.formatPln(totalPrice)})"
-              else "Opłać i utwórz przesyłkę",
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
+            AnimatedContent(
+              targetState = if (step < STEP_TITLES.lastIndex) "Dalej (${ZippFormatters.formatPln(totalPrice)})" else "Opłać i utwórz przesyłkę",
+              transitionSpec = {
+                if (reduced) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                else fadeIn(tween(160)) togetherWith fadeOut(tween(120))
+              },
+              label = "nextBtnLabel",
+            ) { label ->
+              Text(
+                label,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
             Spacer(Modifier.width(6.dp))
             Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
           }
@@ -867,10 +898,10 @@ private fun OptionCard(
     modifier =
       Modifier
         .fillMaxWidth()
-        .clip(RoundedCornerShape(14.dp))
+        .clip(RoundedCornerShape(18.dp))
         .zippPressClickable(pressedScale = 0.98f, onClick = onClick)
         .testTag(testTag),
-    shape = RoundedCornerShape(14.dp),
+    shape = RoundedCornerShape(18.dp),
     color = bg,
     contentColor = titleColor,
     border = BorderStroke(borderWidth, borderColor),

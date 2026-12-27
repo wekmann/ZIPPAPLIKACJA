@@ -56,7 +56,9 @@ import com.example.data.auth.EmailOtpClient
 import com.example.data.auth.UnavailableEmailOtpClient
 import com.example.data.firebase.GoogleAuthHelper
 import com.example.ui.components.ZippAnimatedReveal
+import com.example.ui.components.ZippEntrance
 import com.example.ui.components.ZippLogoMark
+import com.example.ui.components.ZippSlidingProgressTrack
 import com.example.ui.theme.LocalZippColors
 import com.example.ui.theme.ZippOrange
 import com.example.util.ZippFormatters
@@ -120,12 +122,14 @@ fun OnboardingAuthScreen(
               fontWeight = FontWeight.Bold,
               color = MaterialTheme.colorScheme.onSurface,
             )
-            Text(
-              text = "Kurier i automaty paczkowe",
-              style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
           }
+        }
+        ZippAnimatedReveal(visible = isSigningIn || isAutoChecking) {
+          ZippSlidingProgressTrack(
+            color = ZippOrange,
+            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+            modifier = Modifier.fillMaxWidth().height(2.dp),
+          )
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
       }
@@ -147,28 +151,25 @@ fun OnboardingAuthScreen(
             .animateContentSize(spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMedium)),
         verticalArrangement = Arrangement.spacedBy(14.dp),
       ) {
-        Surface(
-          shape = RoundedCornerShape(12.dp),
-          color = MaterialTheme.colorScheme.surface,
-          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-          modifier = Modifier.fillMaxWidth(),
-        ) {
-          Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ZippEntrance(delayMs = 0) {
+          Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
+            shadowElevation = 1.dp,
+            modifier = Modifier.fillMaxWidth(),
           ) {
-            Text(
-              text = "Zaloguj się do konta",
-              style = MaterialTheme.typography.headlineMedium,
-              color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-              text = "Nadawaj paczki, odbieraj przesyłki i sprawdzaj ich status w jednym miejscu.",
-              style = MaterialTheme.typography.bodyMedium,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Column(
+              modifier = Modifier.padding(18.dp),
+              verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+              Text(
+                text = "Zaloguj się",
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+              )
 
-            Spacer(Modifier.height(2.dp))
+              Spacer(Modifier.height(2.dp))
 
             Button(
               enabled = !isSigningIn,
@@ -194,7 +195,7 @@ fun OnboardingAuthScreen(
                   },
                 )
               },
-              shape = RoundedCornerShape(10.dp),
+              shape = RoundedCornerShape(999.dp),
               colors =
                 ButtonDefaults.buttonColors(
                   containerColor = MaterialTheme.colorScheme.surface,
@@ -229,17 +230,11 @@ fun OnboardingAuthScreen(
               }
             }
 
-            Text(
-              text = "Konto Google służy jednocześnie do logowania i szybkiej rejestracji.",
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
             ZippAnimatedReveal(visible = errorText != null) {
               val msg = errorText.orEmpty()
               val showCopySha1 = msg.contains("SHA-1", ignoreCase = true)
               Surface(
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(16.dp),
                 color = palette.dangerBg,
                 border = BorderStroke(1.dp, palette.dangerFg.copy(alpha = 0.45f)),
                 modifier = Modifier.fillMaxWidth(),
@@ -260,7 +255,7 @@ fun OnboardingAuthScreen(
                         ZippFormatters.copyToClipboard(context, "Zipp APK SHA-1", sha1)
                         sha1Copied = true
                       },
-                      shape = RoundedCornerShape(8.dp),
+                      shape = RoundedCornerShape(999.dp),
                       border = BorderStroke(1.dp, palette.dangerFg),
                       colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.dangerFg),
                       modifier = Modifier.fillMaxWidth().height(48.dp).testTag("onboarding_copy_sha1_button"),
@@ -273,26 +268,31 @@ fun OnboardingAuthScreen(
             }
           }
         }
-
-        Row(
-          modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-          HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outline)
-          Text(
-            text = "lub inny adres e-mail",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-          HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outline)
         }
 
-        EmailAuthCard(
-          emailOtpClient = emailOtpClient,
-          enabled = !isSigningIn,
-          onClearExternalError = { errorText = null },
-        )
+        ZippEntrance(delayMs = 55) {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outline)
+            Text(
+              text = "lub e-mail",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outline)
+          }
+        }
+
+        ZippEntrance(delayMs = 95) {
+          EmailAuthCard(
+            emailOtpClient = emailOtpClient,
+            enabled = !isSigningIn,
+            onClearExternalError = { errorText = null },
+          )
+        }
       }
     }
   }
