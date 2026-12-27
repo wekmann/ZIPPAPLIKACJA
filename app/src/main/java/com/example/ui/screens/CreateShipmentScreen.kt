@@ -77,6 +77,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material.icons.outlined.LocationOn
+import com.example.data.firebase.CloudAddressEntry
+import com.example.data.firebase.CloudLocker
+import com.example.ui.components.LockerPickerDialog
 import com.example.data.local.ShipmentEntity
 import com.example.data.local.UserEntity
 import com.example.data.model.DeliveryMethod
@@ -112,6 +117,10 @@ private val STEP_TITLES = listOf(
 fun CreateShipmentScreen(
   currentUser: UserEntity?,
   savedShipments: List<ShipmentEntity> = emptyList(),
+  addressBook: List<CloudAddressEntry> = emptyList(),
+  activeLockers: List<CloudLocker> = emptyList(),
+  favoriteLockerCodes: Set<String> = emptySet(),
+  onToggleFavoriteLocker: (String) -> Unit = {},
   resendTemplate: ShipmentEntity? = null,
   onConsumeResendTemplate: () -> Unit = {},
   busy: Boolean,
@@ -156,6 +165,8 @@ fun CreateShipmentScreen(
   var recipientCity by remember { mutableStateOf("") }
   var recipientPhone by remember { mutableStateOf("") }
   var recipientEmail by remember { mutableStateOf("") }
+  var selectedLockerCode by remember { mutableStateOf("") }
+  var showLockerPicker by remember { mutableStateOf(false) }
 
   // Payment
   var paymentMethod by remember { mutableStateOf(PaymentMethod.BLIK) }
@@ -163,6 +174,19 @@ fun CreateShipmentScreen(
   var cardNetwork by remember { mutableStateOf("Visa") }
   var cardLastFour by remember { mutableStateOf("") }
   var pscPin by remember { mutableStateOf("") }
+
+  LaunchedEffect(addressBook) {
+    val defaultSender = addressBook.firstOrNull { it.entryType == "SENDER" && it.isDefault }
+      ?: addressBook.firstOrNull { it.entryType == "SENDER" }
+    if (defaultSender != null && senderStreet.isBlank()) {
+      if (defaultSender.name.isNotBlank()) senderName = defaultSender.name
+      senderStreet = defaultSender.street
+      senderZip = defaultSender.zip
+      senderCity = defaultSender.city
+      if (defaultSender.phone.isNotBlank()) senderPhone = defaultSender.phone
+      if (defaultSender.email.isNotBlank()) senderEmail = defaultSender.email
+    }
+  }
 
   LaunchedEffect(resendTemplate) {
     val t = resendTemplate ?: return@LaunchedEffect
@@ -192,6 +216,9 @@ fun CreateShipmentScreen(
     onConsumeResendTemplate()
   }
 
+  val savedSenders = remember(addressBook) { addressBook.filter { it.entryType == "SENDER" } }
+  val savedRecipients = remember(addressBook) { addressBook.filter { it.entryType == "RECIPIENT" } }
+
   val recentSenders =
     remember(savedShipments) {
       savedShipments
@@ -206,6 +233,24 @@ fun CreateShipmentScreen(
         .distinctBy { "${it.recipientName.lowercase()}|${it.recipientEmail.lowercase()}" }
         .take(3)
     }
+
+  if (showLockerPicker) {
+    LockerPickerDialog(
+      lockers = activeLockers,
+      favoriteCodes = favoriteLockerCodes,
+      selectedCode = selectedLockerCode,
+      onToggleFavorite = onToggleFavoriteLocker,
+      onSelect = { lk ->
+        selectedLockerCode = lk.code
+        recipientStreet = "${lk.name} (${lk.street})"
+        if (lk.zip.isNotBlank()) recipientZip = lk.zip
+        if (lk.city.isNotBlank()) recipientCity = lk.city
+        showLockerPicker = false
+        validationError = null
+      },
+      onDismiss = { showLockerPicker = false },
+    )
+  }
 
   val weightVal = weightText.replace(',', '.').toDoubleOrNull() ?: 1.0
   val codVal = codText.replace(',', '.').toDoubleOrNull() ?: 0.0
@@ -437,8 +482,23 @@ fun CreateShipmentScreen(
               }
 
               1 -> {
-                if (recentSenders.isNotEmpty()) {
+                if (savedSenders.isNotEmpty() || recentSenders.isNotEmpty()) {
                   LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(savedSenders, key = { "book_s_${it.entryId}" }) { s ->
+                      AssistChip(
+                        onClick = {
+                          if (s.name.isNotBlank()) senderName = s.name
+                          senderStreet = s.street
+                          senderZip = s.zip
+                          senderCity = s.city
+                          if (s.phone.isNotBlank()) senderPhone = s.phone
+                          if (s.email.isNotBlank()) senderEmail = s.email
+                          validationError = null
+                        },
+                        leadingIcon = { Icon(Icons.Outlined.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp), tint = ZippOrange) },
+                        label = { Text("${s.label} (${s.city})", maxLines = 1) },
+                      )
+                    }
                     items(recentSenders, key = { it.trackingNumber }) { s ->
                       AssistChip(
                         onClick = {
@@ -474,8 +534,23 @@ fun CreateShipmentScreen(
               }
 
               2 -> {
-                if (recentRecipients.isNotEmpty()) {
+                if (savedRecipients.isNotEmpty() || recentRecipients.isNotEmpty()) {
                   LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(savedRecipients, key = { "book_r_${it.entryId}" }) { r ->
+                      AssistChip(
+                        onClick = {
+                          if (r.name.isNotBlank()) recipientName = r.name
+                          recipientStreet = r.street
+                          recipientZip = r.zip
+                          recipientCity = r.city
+                          if (r.phone.isNotBlank()) recipientPhone = r.phone
+                          if (r.email.isNotBlank()) recipientEmail = r.email
+                          validationError = null
+                        },
+                        leadingIcon = { Icon(Icons.Outlined.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp), tint = ZippOrange) },
+                        label = { Text("${r.label} (${r.city})", maxLines = 1) },
+                      )
+                    }
                     items(recentRecipients, key = { it.trackingNumber }) { r ->
                       AssistChip(
                         onClick = {
@@ -518,9 +593,51 @@ fun CreateShipmentScreen(
                     subtitle = m.etaPl,
                     trailing = ZippFormatters.formatPln(m.basePricePln),
                     selected = deliveryMethod == m,
-                    onClick = { deliveryMethod = m },
+                    onClick = {
+                      deliveryMethod = m
+                      if (!ZippFormatters.isLockerMethod(m.name)) selectedLockerCode = ""
+                    },
                     testTag = "method_${m.name.lowercase()}",
                   )
+                }
+                ZippAnimatedReveal(visible = ZippFormatters.isLockerMethod(deliveryMethod.name)) {
+                  Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = palette.orangeBg.copy(alpha = 0.7f),
+                    border = BorderStroke(1.dp, ZippOrange.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth(),
+                  ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                      Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                      ) {
+                        Icon(Icons.Outlined.LocationOn, contentDescription = null, tint = ZippOrange)
+                        Column(modifier = Modifier.weight(1f)) {
+                          Text(
+                            if (selectedLockerCode.isNotBlank()) "Wybrany automat: $selectedLockerCode"
+                            else "Wybierz automat paczkowy Zipp",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.orangeFg,
+                          )
+                          Text(
+                            if (selectedLockerCode.isNotBlank()) "$recipientStreet, $recipientZip $recipientCity"
+                            else "Dostępne automaty w sieci: ${activeLockers.size}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                          )
+                        }
+                      }
+                      OutlinedButton(
+                        onClick = { showLockerPicker = true },
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("create_pick_locker_button"),
+                      ) {
+                        Text(if (selectedLockerCode.isNotBlank()) "Zmień automat paczkowy" else "Wybierz z listy / najbliższe GPS")
+                      }
+                    }
+                  }
                 }
               }
 
@@ -826,6 +943,7 @@ fun CreateShipmentScreen(
                   blikCode = blikCode,
                   cardLastFour = cardLastFour,
                   pscPin = pscPin,
+                  lockerCode = selectedLockerCode,
                 )
               )
             }

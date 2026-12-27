@@ -25,4 +25,6 @@
     <string name="cd_qr_code">Pomocniczy kod QR do skanowania przesyłki</string>
     <string name="cd_barcode">Kod kreskowy Code128 przesyłki</string>
     <string name="cd_notifications">Powiadomienia</string>
+    <string name="widget_name">Zipp Paczki</string>
+    <string name="widget_description">Aktywne przesyłki i kody odbioru na ekranie głównym</string>
 </resources>

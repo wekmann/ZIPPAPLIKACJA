@@ -24,6 +24,8 @@ class SessionPreferences(private val context: Context) {
   private val keyActiveStaffUserId = longPreferencesKey("active_staff_user_id")
   private val keyAccountsPurgedV6 = booleanPreferencesKey("accounts_purged_v6")
   private val keyPendingUploadTrackings = stringSetPreferencesKey("pending_upload_trackings")
+  private val keyBiometricLockEnabled = booleanPreferencesKey("biometric_lock_enabled")
+  private val keyFavoriteLockerCodes = stringSetPreferencesKey("favorite_locker_codes")
 
   val currentUserId: Flow<Long?> =
     context.zippDataStore.data.map { prefs -> prefs[keyCurrentUserId] }
@@ -54,6 +56,12 @@ class SessionPreferences(private val context: Context) {
 
   val pendingUploadTrackings: Flow<Set<String>> =
     context.zippDataStore.data.map { prefs -> prefs[keyPendingUploadTrackings].orEmpty() }
+
+  val biometricLockEnabled: Flow<Boolean> =
+    context.zippDataStore.data.map { prefs -> prefs[keyBiometricLockEnabled] ?: false }
+
+  val favoriteLockerCodes: Flow<Set<String>> =
+    context.zippDataStore.data.map { prefs -> prefs[keyFavoriteLockerCodes].orEmpty() }
 
   suspend fun setCurrentUserId(userId: Long?) {
     context.zippDataStore.edit { prefs ->
@@ -110,6 +118,19 @@ class SessionPreferences(private val context: Context) {
       if (clean in current) {
         prefs[keyPendingUploadTrackings] = current - clean
       }
+    }
+  }
+
+  suspend fun setBiometricLockEnabled(enabled: Boolean) {
+    context.zippDataStore.edit { prefs -> prefs[keyBiometricLockEnabled] = enabled }
+  }
+
+  suspend fun toggleFavoriteLockerCode(code: String) {
+    val clean = code.trim().uppercase()
+    if (clean.isBlank()) return
+    context.zippDataStore.edit { prefs ->
+      val current = prefs[keyFavoriteLockerCodes].orEmpty()
+      prefs[keyFavoriteLockerCodes] = if (clean in current) current - clean else current + clean
     }
   }
 }

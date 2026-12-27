@@ -84,6 +84,32 @@ class HttpEmailOtpClient(
     }
   }
 
+  override suspend fun sendResetCode(email: String): Result<EmailOtpChallenge> =
+    postJson(
+      JSONObject()
+        .put("action", "send_reset_code")
+        .put("email", email.trim().lowercase())
+    ).mapCatching { json ->
+      val expiresAtMs = json.optLong("expiresAtMs", System.currentTimeMillis() + 5 * 60 * 1000L)
+      EmailOtpChallenge(
+        email = json.optString("email", email.trim().lowercase()),
+        expiresAtMs = expiresAtMs,
+      )
+    }
+
+  override suspend fun resetPassword(
+    email: String,
+    code: String,
+    newPassword: String,
+  ): Result<Unit> =
+    postJson(
+      JSONObject()
+        .put("action", "reset_password")
+        .put("email", email.trim().lowercase())
+        .put("code", code.trim())
+        .put("newPassword", newPassword)
+    ).map { Unit }
+
   private suspend fun postJson(payload: JSONObject): Result<JSONObject> =
     withContext(Dispatchers.IO) {
       if (!endpointUrl.startsWith("https://")) {

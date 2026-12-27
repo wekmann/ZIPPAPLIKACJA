@@ -310,6 +310,19 @@
       color: var(--orange-2);
     }
 
+    .code-box {
+      background: #0d121c;
+      color: #e5e9f2;
+      border: 1px solid #263147;
+      border-radius: 14px;
+      padding: 14px;
+      font-family: "Roboto Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      line-height: 1.5;
+      overflow-x: auto;
+      white-space: pre;
+    }
+
     .toast {
       position: fixed;
       bottom: 20px;
@@ -449,6 +462,82 @@
           </div>
         </div>
         <div class="grid-cards" id="team-list"></div>
+      </div>
+
+      <!-- TAB: AUTOMATY PACZKOWE (ADMIN) -->
+      <div id="tab-panel-lockers" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="card">
+          <h3>Dodaj lub edytuj Automat Zipp (Paczkomat)</h3>
+          <p class="muted">
+            Automaty dodane tutaj pojawią się od razu w aplikacji Zipp przy nadaniu paczki oraz przekierowaniu w trasie.
+          </p>
+          <div class="grid-cards" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));">
+            <input type="text" class="input" id="lk-code" placeholder="Kod (np. KRK-01)" />
+            <input type="text" class="input" id="lk-name" placeholder="Nazwa punktu (np. Rynek Główny)" />
+            <input type="text" class="input" id="lk-city" placeholder="Miasto (np. Kraków)" />
+            <input type="text" class="input" id="lk-zip" placeholder="Kod pocztowy (np. 31-042)" />
+            <input type="text" class="input" id="lk-street" placeholder="Ulica i nr (np. ul. Floriańska 12)" />
+          </div>
+          <div class="row">
+            <button type="button" class="btn btn-primary" id="btn-locker-save">Zapisz automat w bazie</button>
+            <button type="button" class="btn" id="btn-locker-seed">Dodaj 5 startowych automatów (PL)</button>
+          </div>
+        </div>
+        <div class="grid-cards" id="lockers-list"></div>
+      </div>
+
+      <!-- TAB: API I PARTNERZY (ADMIN) -->
+      <div id="tab-panel-api" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="card">
+          <div class="row" style="justify-content:space-between;">
+            <div>
+              <h3>Klucze API dla sklepów i drukarń</h3>
+              <p class="muted">
+                Wygeneruj klucz API dla strony partnera (np. drukarni). Każde zamówienie z dostawą Zipp utworzy paczkę automatycznie na przypisany e-mail w aplikacji Zipp.
+              </p>
+            </div>
+            <span class="pill pill-info">POST /api/partner-shipments</span>
+          </div>
+          <div class="grid-cards" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr));">
+            <input type="text" class="input" id="api-partner-name" placeholder="Nazwa partnera (np. Drukarnia)" />
+            <input type="email" class="input" id="api-partner-email" placeholder="E-mail konta Zipp (np. drukarnia@firma.pl)" />
+            <input type="text" class="input" id="api-sender-name" placeholder="Nazwa nadawcy na etykiecie" />
+            <input type="text" class="input" id="api-sender-street" placeholder="Ulica i nr punktu nadania" />
+            <input type="text" class="input" id="api-sender-zip" placeholder="Kod pocztowy (np. 32-010)" />
+            <input type="text" class="input" id="api-sender-city" placeholder="Miasto nadania (np. Kraków)" />
+            <input type="text" class="input" id="api-sender-phone" placeholder="Telefon kontaktowy" />
+          </div>
+          <div class="row">
+            <button type="button" class="btn btn-primary" id="btn-api-create-key">Wygeneruj nowy klucz API</button>
+            <button type="button" class="btn" id="btn-api-refresh-keys">Odśwież listę kluczy</button>
+          </div>
+          <div id="api-new-key-banner" class="alert hidden" style="border-color:var(--orange);background:var(--orange-soft);color:var(--text);">
+            <div><strong>Nowy klucz API został utworzony (skopiuj go teraz — ze względów bezpieczeństwa nie pokażemy go ponownie):</strong></div>
+            <div class="row" style="margin-top:8px;">
+              <code class="mono" id="api-new-key-value" style="font-size:13.5px;font-weight:700;word-break:break-all;flex:1;"></code>
+              <button type="button" class="btn btn-primary" id="btn-api-copy-new">Kopiuj klucz</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-cards" id="api-keys-list"></div>
+
+        <div class="card">
+          <div class="row" style="justify-content:space-between;">
+            <div>
+              <h3>Tutorial integracji dla strony drukarni (krok po kroku)</h3>
+              <p class="muted">Gotowy kod do wklejenia w obsługę przycisku <strong>„Zamów wydruk”</strong>, dopasowany do formularza (imię, firma, e-mail, telefon, ulica, kod, miasto, uwagi dla kuriera).</p>
+            </div>
+            <button type="button" class="btn btn-primary" id="btn-copy-tutorial-code">Kopiuj gotowy kod</button>
+          </div>
+          <div class="alert">
+            <strong>Krok 1:</strong> Wpisz powyższe dane drukarni i kliknij <em>Wygeneruj nowy klucz API</em>.<br />
+            <strong>Krok 2:</strong> W panelu serwera/hostingu strony drukarni (np. Vercel → Environment Variables) zapisz zmienną <code class="mono">ZIPP_API_KEY</code> z wygenerowanym kluczem.<br />
+            <strong>Krok 3:</strong> Po zapisaniu zamówienia w formularzu drukarni wywołaj poniższy kod z backendu (Node.js / PHP), a paczka natychmiast pojawi się w Zipp na koncie e-mail drukarni.
+          </div>
+          <div class="tabs" id="tutorial-lang-tabs"></div>
+          <pre class="code-box" id="tutorial-code-box"></pre>
+        </div>
       </div>
     </section>
   </main>
@@ -622,11 +711,16 @@
     let portalUnlocked = false;
     let shipments = [];
     let cloudUsers = [];
+    let lockers = [];
+    let partnerKeys = [];
     let activeTab = "db";
     let statusFilter = null;
     let selectedShipmentId = null;
+    let tutorialLang = "node";
+    let lastGeneratedRawKey = "";
     let unsubShipments = null;
     let unsubUsers = null;
+    let unsubLockers = null;
 
     const $ = (id) => document.getElementById(id);
 
@@ -810,12 +904,21 @@
         }, (err) => {
           showToast("Błąd listy użytkowników: " + err.message);
         });
+        unsubLockers = onSnapshot(collection(db, "lockers"), (snap) => {
+          lockers = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          lockers.sort((a, b) => String(a.city || "").localeCompare(String(b.city || ""), "pl") || String(a.code || "").localeCompare(String(b.code || "")));
+          renderLockersList();
+        }, (err) => {
+          showToast("Błąd listy automatów: " + err.message);
+        });
+        loadPartnerKeys();
       }
     }
 
     function stopListeners() {
       if (unsubShipments) { unsubShipments(); unsubShipments = null; }
       if (unsubUsers) { unsubUsers(); unsubUsers = null; }
+      if (unsubLockers) { unsubLockers(); unsubLockers = null; }
     }
 
     function renderBadgesAndTabs() {
@@ -830,7 +933,11 @@
       const defs = [{ id: "db", label: "Baza paczek (" + shipments.length + ")" }];
       if (hasSortingAccess()) defs.push({ id: "sorting", label: "Sortownia" });
       if (hasCourierAccess()) defs.push({ id: "courier", label: "Kurier" });
-      if (hasAdminAccess()) defs.push({ id: "team", label: "Zespół i role" });
+      if (hasAdminAccess()) {
+        defs.push({ id: "lockers", label: "Automaty (" + lockers.length + ")" });
+        defs.push({ id: "team", label: "Zespół i role" });
+        defs.push({ id: "api", label: "API i Partnerzy" });
+      }
 
       if (!defs.some((d) => d.id === activeTab)) activeTab = "db";
 
@@ -852,12 +959,19 @@
       $("tab-panel-db").classList.toggle("hidden", activeTab !== "db");
       $("tab-panel-sorting").classList.toggle("hidden", activeTab !== "sorting");
       $("tab-panel-courier").classList.toggle("hidden", activeTab !== "courier");
+      $("tab-panel-lockers").classList.toggle("hidden", activeTab !== "lockers");
       $("tab-panel-team").classList.toggle("hidden", activeTab !== "team");
+      $("tab-panel-api").classList.toggle("hidden", activeTab !== "api");
 
       if (activeTab === "db") renderDbList();
       if (activeTab === "sorting") renderSortingList();
       if (activeTab === "courier") renderCourierList();
+      if (activeTab === "lockers") renderLockersList();
       if (activeTab === "team") renderTeamList();
+      if (activeTab === "api") {
+        renderPartnerKeys();
+        renderTutorialSection();
+      }
     }
 
     function buildShipmentCard(s, actionLabel, onAction) {
@@ -1084,6 +1198,365 @@
         showToast("Błąd zapisu uprawnień: " + err.message);
       }
     }
+
+    function cityCoordsPl(city) {
+      const c = String(city || "").toLowerCase();
+      if (c.includes("warsz")) return [52.2297, 21.0122];
+      if (c.includes("krak")) return [50.0647, 19.9450];
+      if (c.includes("gda") || c.includes("gdy") || c.includes("sopot")) return [54.3520, 18.6466];
+      if (c.includes("wroc")) return [51.1079, 17.0385];
+      if (c.includes("pozn")) return [52.4064, 16.9252];
+      if (c.includes("katow")) return [50.2649, 19.0238];
+      if (c.includes("łód") || c.includes("lodz")) return [51.7592, 19.4560];
+      return [50.0619, 19.9369];
+    }
+
+    function sanitizeLockerCode(raw) {
+      return String(raw || "").trim().toUpperCase().replace(/\s+/g, "-").replace(/[^A-Z0-9_-]/g, "").slice(0, 32);
+    }
+
+    function renderLockersList() {
+      const listEl = $("lockers-list");
+      if (!listEl) return;
+      clearEl(listEl);
+      if (!lockers.length) {
+        listEl.appendChild(mkEl("div", "card muted", "Brak automatów paczkowych w bazie. Dodaj powyżej lub kliknij „Dodaj 5 startowych automatów”."));
+        return;
+      }
+      lockers.forEach((lk) => {
+        const card = mkEl("div", "card");
+        const top = mkEl("div", "row");
+        top.style.justifyContent = "space-between";
+        top.appendChild(mkEl("strong", "mono", lk.code || lk.id));
+        const isActive = lk.active !== false;
+        top.appendChild(mkEl("span", "pill " + (isActive ? "pill-ok" : "pill-danger"), isActive ? "Aktywny" : "Wyłączony"));
+        card.appendChild(top);
+        card.appendChild(mkEl("div", "", lk.name || "-"));
+        card.appendChild(mkEl("div", "muted", [lk.street, [lk.zip, lk.city].filter(Boolean).join(" ")].filter(Boolean).join(", ")));
+
+        const actions = mkEl("div", "row");
+        const editBtn = mkEl("button", "btn", "Edytuj");
+        editBtn.type = "button";
+        editBtn.addEventListener("click", () => {
+          $("lk-code").value = lk.code || lk.id;
+          $("lk-name").value = lk.name || "";
+          $("lk-city").value = lk.city || "";
+          $("lk-zip").value = lk.zip || "";
+          $("lk-street").value = lk.street || "";
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        });
+        const toggleBtn = mkEl("button", "btn", isActive ? "Wyłącz" : "Aktywuj");
+        toggleBtn.type = "button";
+        toggleBtn.addEventListener("click", async () => {
+          try {
+            await updateDoc(doc(db, "lockers", lk.code || lk.id), { active: !isActive, updatedAt: serverTimestamp() });
+            showToast((!isActive ? "Aktywowano " : "Wyłączono ") + (lk.code || lk.id));
+          } catch (err) {
+            showToast("Błąd: " + err.message);
+          }
+        });
+        const delBtn = mkEl("button", "btn btn-danger", "Usuń");
+        delBtn.type = "button";
+        delBtn.addEventListener("click", async () => {
+          if (!window.confirm("Usunąć automat " + (lk.code || lk.id) + "?")) return;
+          try {
+            await deleteDoc(doc(db, "lockers", lk.code || lk.id));
+            showToast("Usunięto automat " + (lk.code || lk.id));
+          } catch (err) {
+            showToast("Błąd usuwania: " + err.message);
+          }
+        });
+        actions.appendChild(editBtn);
+        actions.appendChild(toggleBtn);
+        actions.appendChild(delBtn);
+        card.appendChild(actions);
+        listEl.appendChild(card);
+      });
+    }
+
+    $("btn-locker-save").addEventListener("click", async () => {
+      if (!hasAdminAccess()) return;
+      const code = sanitizeLockerCode($("lk-code").value);
+      const name = ($("lk-name").value || "").trim().slice(0, 120);
+      const city = ($("lk-city").value || "").trim().slice(0, 80);
+      const zip = ($("lk-zip").value || "").trim().slice(0, 20);
+      const street = ($("lk-street").value || "").trim().slice(0, 180);
+      if (code.length < 2 || name.length < 2 || city.length < 2 || street.length < 2) {
+        showToast("Uzupełnij kod, nazwę, miasto oraz ulicę automatu.");
+        return;
+      }
+      const [lat, lng] = cityCoordsPl(city);
+      try {
+        await setDoc(doc(db, "lockers", code), {
+          code,
+          name,
+          city,
+          zip,
+          street,
+          lat,
+          lng,
+          active: true,
+          updatedAt: serverTimestamp(),
+        });
+        ["lk-code", "lk-name", "lk-city", "lk-zip", "lk-street"].forEach((id) => { $(id).value = ""; });
+        showToast("Zapisano automat " + code);
+      } catch (err) {
+        showToast("Błąd zapisu automatu: " + err.message);
+      }
+    });
+
+    $("btn-locker-seed").addEventListener("click", async () => {
+      if (!hasAdminAccess()) return;
+      const defaults = [
+        { code: "KRK-01", name: "Automat Zipp Rynek Główny", city: "Kraków", zip: "31-042", street: "ul. Floriańska 12", lat: 50.0631, lng: 19.9395 },
+        { code: "WAW-01", name: "Automat Zipp Metro Centrum", city: "Warszawa", zip: "00-110", street: "ul. Marszałkowska 104", lat: 52.2304, lng: 21.0108 },
+        { code: "WRO-01", name: "Automat Zipp Dworzec Główny", city: "Wrocław", zip: "50-085", street: "ul. Piłsudskiego 105", lat: 51.0989, lng: 17.0365 },
+        { code: "GDN-01", name: "Automat Zipp Wrzeszcz", city: "Gdańsk", zip: "80-244", street: "al. Grunwaldzka 82", lat: 54.3792, lng: 18.6063 },
+        { code: "POZ-01", name: "Automat Zipp Stary Browar", city: "Poznań", zip: "61-888", street: "ul. Półwiejska 42", lat: 52.4018, lng: 16.9277 },
+      ];
+      try {
+        for (const item of defaults) {
+          await setDoc(doc(db, "lockers", item.code), {
+            ...item,
+            active: true,
+            updatedAt: serverTimestamp(),
+          });
+        }
+        showToast("Dodano 5 startowych automatów Zipp.");
+      } catch (err) {
+        showToast("Błąd dodawania automatów: " + err.message);
+      }
+    });
+
+    async function callPartnerKeysApi(payload) {
+      if (!currentFbUser) throw new Error("Wymagane logowanie.");
+      const idToken = await currentFbUser.getIdToken();
+      const resp = await fetch("/api/partner-keys", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": "Bearer " + idToken,
+        },
+        body: JSON.stringify(payload),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.ok) {
+        throw new Error(data.error || ("Błąd API (" + resp.status + ")"));
+      }
+      return data;
+    }
+
+    async function loadPartnerKeys() {
+      if (!hasAdminAccess()) return;
+      try {
+        const res = await callPartnerKeysApi({ action: "list_keys" });
+        partnerKeys = Array.isArray(res.keys) ? res.keys : [];
+        if (activeTab === "api") renderPartnerKeys();
+      } catch (err) {
+        console.warn("partner-keys:", err);
+      }
+    }
+
+    function renderPartnerKeys() {
+      const listEl = $("api-keys-list");
+      if (!listEl) return;
+      clearEl(listEl);
+      if (!partnerKeys.length) {
+        listEl.appendChild(mkEl("div", "card muted", "Brak wygenerowanych kluczy API partnerów."));
+        return;
+      }
+      partnerKeys.forEach((k) => {
+        const card = mkEl("div", "card");
+        const top = mkEl("div", "row");
+        top.style.justifyContent = "space-between";
+        top.appendChild(mkEl("strong", "", k.partnerName));
+        top.appendChild(mkEl("span", "pill " + (k.active ? "pill-ok" : "pill-danger"), k.active ? "Aktywny" : "Wyłączony"));
+        card.appendChild(top);
+        card.appendChild(mkEl("div", "mono muted", k.keyPrefix));
+        card.appendChild(mkEl("div", "muted", "Konto Zipp: " + k.partnerEmail + " · Utworzono paczek: " + (k.shipmentsCreatedCount || 0)));
+        card.appendChild(mkEl("div", "muted", "Nadawca: " + [k.senderName, k.senderStreet, k.senderZip, k.senderCity].filter(Boolean).join(", ")));
+        const actions = mkEl("div", "row");
+        const toggleBtn = mkEl("button", "btn", k.active ? "Wyłącz klucz" : "Aktywuj klucz");
+        toggleBtn.type = "button";
+        toggleBtn.addEventListener("click", async () => {
+          try {
+            await callPartnerKeysApi({ action: "toggle_key", keyId: k.id, active: !k.active });
+            await loadPartnerKeys();
+            showToast(k.active ? "Wyłączono klucz API." : "Aktywowano klucz API.");
+          } catch (err) {
+            showToast(err.message);
+          }
+        });
+        const delBtn = mkEl("button", "btn btn-danger", "Usuń");
+        delBtn.type = "button";
+        delBtn.addEventListener("click", async () => {
+          if (!window.confirm("Usunąć klucz API dla " + k.partnerName + "? Strona przestanie automatycznie tworzyć paczki.")) return;
+          try {
+            await callPartnerKeysApi({ action: "delete_key", keyId: k.id });
+            await loadPartnerKeys();
+            showToast("Usunięto klucz API.");
+          } catch (err) {
+            showToast(err.message);
+          }
+        });
+        actions.appendChild(toggleBtn);
+        actions.appendChild(delBtn);
+        card.appendChild(actions);
+        listEl.appendChild(card);
+      });
+    }
+
+    function getTutorialSnippet(lang) {
+      const apiUrl = "https://zippaplikacja.vercel.app/api/partner-shipments";
+      const keyPlaceholder = lastGeneratedRawKey ? lastGeneratedRawKey : "TWÓJ_KLUCZ_ZIPP_LIVE";
+      if (lang === "node") {
+        return [
+          "// Backend strony drukarni (np. Vercel /api/zamowienie.js lub Express)",
+          "// W ustawieniach serwera ustaw zmienną środowiskową: ZIPP_API_KEY=" + (lastGeneratedRawKey ? keyPlaceholder : "zipp_live_..."),
+          "",
+          "export async function wyslijPaczkeDoZipp(zamowienie) {",
+          "  if (zamowienie.dostawa !== 'zipp') return null;",
+          "",
+          "  const resp = await fetch('" + apiUrl + "', {",
+          "    method: 'POST',",
+          "    headers: {",
+          "      'Content-Type': 'application/json',",
+          "      'Authorization': 'Bearer ' + process.env.ZIPP_API_KEY",
+          "    },",
+          "    body: JSON.stringify({",
+          "      recipientName: zamowienie.imieNazwisko,       // np. 'Kacper Raźny'",
+          "      recipientCompany: zamowienie.firma || '',   // opcjonalnie",
+          "      recipientEmail: zamowienie.email,           // e-mail klienta",
+          "      recipientPhone: zamowienie.telefon,         // np. '787812680'",
+          "      recipientStreet: zamowienie.ulica,          // np. 'ul. Przyjazna 8'",
+          "      recipientZip: zamowienie.kodPocztowy,       // np. '32-010'",
+          "      recipientCity: zamowienie.miasto,           // np. 'Karniów'",
+          "      notes: zamowienie.uwagiDlaKuriera || '',    // Uwagi dla kuriera Zipp",
+          "      externalOrderId: String(zamowienie.id),     // nr zamówienia z drukarni",
+          "      deliveryMethod: 'COURIER_STANDARD',         // Zipp 48h kurier",
+          "      pricePln: 9.99",
+          "    })",
+          "  });",
+          "",
+          "  const data = await resp.json();",
+          "  // data.trackingNumber -> numer paczki Zipp (np. '261227...')",
+          "  return data;",
+          "}",
+        ].join("\n");
+      }
+      if (lang === "php") {
+        return [
+          "<?php",
+          "// Kod PHP na serwerze drukarni po kliknięciu 'Zamów wydruk'",
+          "$apiKey = getenv('ZIPP_API_KEY');",
+          "$payload = json_encode([",
+          "  'recipientName'    => $_POST['imie_nazwisko'],",
+          "  'recipientCompany' => $_POST['firma'] ?? '',",
+          "  'recipientEmail'   => $_POST['email'],",
+          "  'recipientPhone'   => $_POST['telefon'],",
+          "  'recipientStreet'  => $_POST['ulica'],",
+          "  'recipientZip'     => $_POST['kod_pocztowy'],",
+          "  'recipientCity'    => $_POST['miasto'],",
+          "  'notes'            => $_POST['uwagi_kurier'] ?? '',",
+          "  'externalOrderId'  => (string) $orderId,",
+          "  'deliveryMethod'   => 'COURIER_STANDARD',",
+          "  'pricePln'         => 9.99,",
+          "]);",
+          "",
+          "$ch = curl_init('" + apiUrl + "');",
+          "curl_setopt_array($ch, [",
+          "  CURLOPT_RETURNTRANSFER => true,",
+          "  CURLOPT_POST => true,",
+          "  CURLOPT_HTTPHEADER => [",
+          "    'Content-Type: application/json',",
+          "    'Authorization: Bearer ' . $apiKey,",
+          "  ],",
+          "  CURLOPT_POSTFIELDS => $payload,",
+          "]);",
+          "$response = json_decode(curl_exec($ch), true);",
+          "curl_close($ch);",
+          "// $response['trackingNumber'] zawiera numer listu Zipp",
+        ].join("\n");
+      }
+      return [
+        "# Szybki test w terminalu (cURL):",
+        "curl -X POST '" + apiUrl + "' \\",
+        "  -H 'Content-Type: application/json' \\",
+        "  -H 'Authorization: Bearer " + keyPlaceholder + "' \\",
+        "  -d '{",
+        "    \"recipientName\": \"Kacper Raźny\",",
+        "    \"recipientEmail\": \"wekman613@gmail.com\",",
+        "    \"recipientPhone\": \"787812680\",",
+        "    \"recipientStreet\": \"ul. Przyjazna 8\",",
+        "    \"recipientZip\": \"32-010\",",
+        "    \"recipientCity\": \"Karniów\",",
+        "    \"notes\": \"Uwagi z formularza drukarni\",",
+        "    \"externalOrderId\": \"DRUK-1024\",",
+        "    \"deliveryMethod\": \"COURIER_STANDARD\",",
+        "    \"pricePln\": 9.99",
+        "  }'",
+      ].join("\n");
+    }
+
+    function renderTutorialSection() {
+      const tabsEl = $("tutorial-lang-tabs");
+      const codeEl = $("tutorial-code-box");
+      if (!tabsEl || !codeEl) return;
+      clearEl(tabsEl);
+      [
+        { id: "node", label: "Node.js / Vercel (Backend)" },
+        { id: "php", label: "PHP / WordPress" },
+        { id: "curl", label: "cURL (Test)" },
+      ].forEach((t) => {
+        const b = mkEl("button", "tab-chip" + (tutorialLang === t.id ? " active" : ""), t.label);
+        b.type = "button";
+        b.addEventListener("click", () => {
+          tutorialLang = t.id;
+          renderTutorialSection();
+        });
+        tabsEl.appendChild(b);
+      });
+      codeEl.textContent = getTutorialSnippet(tutorialLang);
+    }
+
+    $("btn-api-create-key").addEventListener("click", async () => {
+      if (!hasAdminAccess()) return;
+      try {
+        const res = await callPartnerKeysApi({
+          action: "create_key",
+          partnerName: $("api-partner-name").value,
+          partnerEmail: $("api-partner-email").value,
+          senderName: $("api-sender-name").value,
+          senderStreet: $("api-sender-street").value,
+          senderZip: $("api-sender-zip").value,
+          senderCity: $("api-sender-city").value,
+          senderPhone: $("api-sender-phone").value,
+        });
+        lastGeneratedRawKey = res.apiKey || "";
+        $("api-new-key-value").textContent = lastGeneratedRawKey;
+        $("api-new-key-banner").classList.remove("hidden");
+        renderTutorialSection();
+        await loadPartnerKeys();
+        showToast("Wygenerowano klucz API dla partnera!");
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+
+    $("btn-api-refresh-keys").addEventListener("click", async () => {
+      await loadPartnerKeys();
+      showToast("Odświeżono listę kluczy API.");
+    });
+
+    $("btn-api-copy-new").addEventListener("click", () => {
+      if (!lastGeneratedRawKey) return;
+      navigator.clipboard?.writeText(lastGeneratedRawKey).then(() => showToast("Skopiowano klucz API!"));
+    });
+
+    $("btn-copy-tutorial-code").addEventListener("click", () => {
+      const text = getTutorialSnippet(tutorialLang);
+      navigator.clipboard?.writeText(text).then(() => showToast("Skopiowano kod integracji!"));
+    });
 
     function openModal(id) {
       selectedShipmentId = id;

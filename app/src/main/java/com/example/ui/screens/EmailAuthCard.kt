@@ -79,12 +79,18 @@ private const val MIN_PASSWORD_LENGTH = 8
 enum class EmailAuthMode {
   LOGIN,
   REGISTER,
+  RESET,
 }
 
 enum class EmailRegisterStep {
   ENTER_EMAIL,
   VERIFY_CODE,
   SET_PASSWORD,
+}
+
+enum class EmailResetStep {
+  ENTER_EMAIL,
+  VERIFY_AND_RESET,
 }
 
 @Composable
@@ -99,6 +105,7 @@ fun EmailAuthCard(
 
   var mode by remember { mutableStateOf(EmailAuthMode.LOGIN) }
   var regStep by remember { mutableStateOf(EmailRegisterStep.ENTER_EMAIL) }
+  var resetStep by remember { mutableStateOf(EmailResetStep.ENTER_EMAIL) }
 
   var emailInput by remember { mutableStateOf("") }
   var loginPassword by remember { mutableStateOf("") }
@@ -109,6 +116,11 @@ fun EmailAuthCard(
   var regPasswordConfirm by remember { mutableStateOf("") }
   var regPasswordVisible by remember { mutableStateOf(false) }
   var regConfirmVisible by remember { mutableStateOf(false) }
+
+  var resetCodeInput by remember { mutableStateOf("") }
+  var resetNewPassword by remember { mutableStateOf("") }
+  var resetNewConfirm by remember { mutableStateOf("") }
+  var resetPasswordVisible by remember { mutableStateOf(false) }
 
   var isBusy by remember { mutableStateOf(false) }
   var noticeText by remember { mutableStateOf<String?>(null) }
@@ -145,7 +157,7 @@ fun EmailAuthCard(
       ) {
         val pillWidth = (maxWidth - 4.dp) / 2f
         val offsetX by animateDpAsState(
-          targetValue = if (mode == EmailAuthMode.LOGIN) 0.dp else pillWidth + 4.dp,
+          targetValue = if (mode == EmailAuthMode.REGISTER) pillWidth + 4.dp else 0.dp,
           animationSpec = spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMedium),
           label = "authSegmentOffset",
         )
@@ -164,7 +176,7 @@ fun EmailAuthCard(
         ) {
           ModeSegmentButton(
             label = "Zaloguj się",
-            selected = mode == EmailAuthMode.LOGIN,
+            selected = mode != EmailAuthMode.REGISTER,
             enabled = enabled && !isBusy,
             onClick = {
               mode = EmailAuthMode.LOGIN
@@ -316,7 +328,30 @@ fun EmailAuthCard(
           }
         }
 
-        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          TextButton(
+            onClick = {
+              resetStep = EmailResetStep.ENTER_EMAIL
+              resetCodeInput = ""
+              resetNewPassword = ""
+              resetNewConfirm = ""
+              mode = EmailAuthMode.RESET
+              clearNotice()
+              onClearExternalError()
+            },
+            modifier = Modifier.testTag("onboarding_forgot_password_button"),
+          ) {
+            Text(
+              text = "Nie pamiętasz hasła?",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              fontWeight = FontWeight.Medium,
+            )
+          }
           TextButton(
             onClick = {
               mode = EmailAuthMode.REGISTER
@@ -325,7 +360,204 @@ fun EmailAuthCard(
             modifier = Modifier.testTag("onboarding_switch_to_register"),
           ) {
             Text(
-              text = "Nie masz konta? Zarejestruj się",
+              text = "Załóż konto",
+              style = MaterialTheme.typography.bodySmall,
+              color = ZippOrange,
+              fontWeight = FontWeight.SemiBold,
+            )
+          }
+        }
+      } else if (activeMode == EmailAuthMode.RESET) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          Icon(
+            Icons.Outlined.Lock,
+            contentDescription = null,
+            tint = ZippOrange,
+            modifier = Modifier.size(18.dp),
+          )
+          Text(
+            text = "Resetowanie hasła (kod e-mail)",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            fontWeight = FontWeight.SemiBold,
+          )
+        }
+
+        if (resetStep == EmailResetStep.ENTER_EMAIL) {
+          Text(
+            text = "Wyślemy 6-cyfrowy kod resetu na Twój adres e-mail konta Zipp.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          OutlinedTextField(
+            value = emailInput,
+            onValueChange = {
+              emailInput = it
+              clearNotice()
+            },
+            placeholder = { Text("Adres e-mail", color = MaterialTheme.colorScheme.onSurfaceVariant) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+            shape = RoundedCornerShape(16.dp),
+            colors = authTextFieldColors(),
+            modifier = Modifier.fillMaxWidth().testTag("onboarding_reset_email_input"),
+          )
+          Button(
+            enabled = enabled && !isBusy,
+            onClick = {
+              val clean = emailInput.trim().lowercase()
+              if (!ZippFormatters.isValidEmail(clean)) {
+                noticeText = "Podaj poprawny adres e-mail."
+                isSuccessNotice = false
+                return@Button
+              }
+              isBusy = true
+              clearNotice()
+              onClearExternalError()
+              scope.launch {
+                emailOtpClient
+                  .sendResetCode(clean)
+                  .onSuccess {
+                    emailInput = clean
+                    resetCodeInput = ""
+                    resetNewPassword = ""
+                    resetNewConfirm = ""
+                    resetStep = EmailResetStep.VERIFY_AND_RESET
+                    noticeText = "Kod resetu został wysłany na $clean."
+                    isSuccessNotice = true
+                  }
+                  .onFailure { err ->
+                    noticeText = err.message ?: "Nie udało się wysłać kodu resetu."
+                    isSuccessNotice = false
+                  }
+                isBusy = false
+              }
+            },
+            shape = RoundedCornerShape(999.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = ZippOrange, contentColor = Color.White),
+            modifier = Modifier.fillMaxWidth().height(50.dp).testTag("onboarding_send_reset_code_button"),
+          ) {
+            Text(if (isBusy) "Wysyłanie..." else "Wyślij kod resetu")
+          }
+        } else {
+          Text(
+            text = "Wpisz 6-cyfrowy kod wysłany na ${emailInput.trim().lowercase()} oraz ustaw nowe hasło.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          OutlinedTextField(
+            value = resetCodeInput,
+            onValueChange = { raw ->
+              resetCodeInput = raw.filter { it.isDigit() }.take(6)
+              clearNotice()
+            },
+            placeholder = { Text("Kod 6-cyfrowy", color = MaterialTheme.colorScheme.onSurfaceVariant) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            shape = RoundedCornerShape(16.dp),
+            colors = authTextFieldColors(),
+            modifier = Modifier.fillMaxWidth().testTag("onboarding_reset_code_input"),
+          )
+          OutlinedTextField(
+            value = resetNewPassword,
+            onValueChange = {
+              resetNewPassword = it
+              clearNotice()
+            },
+            placeholder = { Text("Nowe hasło (min. $MIN_PASSWORD_LENGTH znaków)", color = MaterialTheme.colorScheme.onSurfaceVariant) },
+            singleLine = true,
+            visualTransformation =
+              if (resetPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            trailingIcon = {
+              IconButton(onClick = { resetPasswordVisible = !resetPasswordVisible }) {
+                Icon(
+                  imageVector =
+                    if (resetPasswordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                  contentDescription = if (resetPasswordVisible) "Ukryj hasło" else "Pokaż hasło",
+                  tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+            },
+            shape = RoundedCornerShape(16.dp),
+            colors = authTextFieldColors(),
+            modifier = Modifier.fillMaxWidth().testTag("onboarding_reset_new_password_input"),
+          )
+          OutlinedTextField(
+            value = resetNewConfirm,
+            onValueChange = {
+              resetNewConfirm = it
+              clearNotice()
+            },
+            placeholder = { Text("Powtórz nowe hasło", color = MaterialTheme.colorScheme.onSurfaceVariant) },
+            singleLine = true,
+            visualTransformation =
+              if (resetPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            isError = resetNewConfirm.isNotEmpty() && resetNewConfirm != resetNewPassword,
+            shape = RoundedCornerShape(16.dp),
+            colors = authTextFieldColors(),
+            modifier = Modifier.fillMaxWidth().testTag("onboarding_reset_confirm_password_input"),
+          )
+          Button(
+            enabled = enabled && !isBusy,
+            onClick = {
+              val cleanCode = resetCodeInput.trim()
+              if (cleanCode.length != 6) {
+                noticeText = "Kod resetu musi mieć dokładnie 6 cyfr."
+                isSuccessNotice = false
+                return@Button
+              }
+              if (resetNewPassword.length < MIN_PASSWORD_LENGTH) {
+                noticeText = "Nowe hasło musi mieć co najmniej $MIN_PASSWORD_LENGTH znaków."
+                isSuccessNotice = false
+                return@Button
+              }
+              if (resetNewPassword != resetNewConfirm) {
+                noticeText = "Hasła muszą być identyczne."
+                isSuccessNotice = false
+                return@Button
+              }
+              isBusy = true
+              clearNotice()
+              scope.launch {
+                emailOtpClient
+                  .resetPassword(emailInput.trim().lowercase(), cleanCode, resetNewPassword)
+                  .onSuccess {
+                    mode = EmailAuthMode.LOGIN
+                    loginPassword = ""
+                    resetStep = EmailResetStep.ENTER_EMAIL
+                    noticeText = "Hasło zmienione! Możesz się teraz zalogować nowym hasłem."
+                    isSuccessNotice = true
+                  }
+                  .onFailure { err ->
+                    noticeText = err.message ?: "Nie udało się zresetować hasła."
+                    isSuccessNotice = false
+                  }
+                isBusy = false
+              }
+            },
+            shape = RoundedCornerShape(999.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = ZippOrange, contentColor = Color.White),
+            modifier = Modifier.fillMaxWidth().height(50.dp).testTag("onboarding_confirm_reset_password_button"),
+          ) {
+            Text(if (isBusy) "Zapisywanie..." else "Zmień hasło")
+          }
+        }
+
+        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+          TextButton(
+            onClick = {
+              mode = EmailAuthMode.LOGIN
+              clearNotice()
+            },
+            modifier = Modifier.testTag("onboarding_reset_back_to_login"),
+          ) {
+            Text(
+              text = "Wróć do logowania",
               style = MaterialTheme.typography.bodySmall,
               color = ZippOrange,
               fontWeight = FontWeight.SemiBold,

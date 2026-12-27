@@ -298,26 +298,44 @@ function createFirebaseCustomToken(sa, uid) {
   );
 }
 
-async function sendOtpEmail(emailCfg, toEmail, code) {
-  const subject = `${code} — Twój kod weryfikacyjny Zipp`;
-  const textBody = [
-    "Cześć!",
-    "",
-    `Twój 6-cyfrowy kod weryfikacyjny do założenia konta w aplikacji Zipp to: ${code}`,
-    "",
-    "Kod jest ważny przez 5 minut.",
-    "Jeśli to nie Ty prosiłeś o rejestrację, zignoruj tę wiadomość.",
-    "",
-    "Zespół Zipp",
-  ].join("\n");
+async function sendOtpEmail(emailCfg, toEmail, code, isReset = false) {
+  const subject = isReset
+    ? `${code} — Reset hasła w aplikacji Zipp`
+    : `${code} — Twój kod weryfikacyjny Zipp`;
+  const textBody = isReset
+    ? [
+        "Cześć!",
+        "",
+        `Twój 6-cyfrowy kod do zresetowania hasła w aplikacji Zipp to: ${code}`,
+        "",
+        "Kod jest ważny przez 5 minut.",
+        "Jeśli to nie Ty prosiłeś o zmianę hasła, zignoruj tę wiadomość.",
+        "",
+        "Zespół Zipp",
+      ].join("\n")
+    : [
+        "Cześć!",
+        "",
+        `Twój 6-cyfrowy kod weryfikacyjny do założenia konta w aplikacji Zipp to: ${code}`,
+        "",
+        "Kod jest ważny przez 5 minut.",
+        "Jeśli to nie Ty prosiłeś o rejestrację, zignoruj tę wiadomość.",
+        "",
+        "Zespół Zipp",
+      ].join("\n");
+
+  const heading = isReset ? "Reset hasła Zipp" : "Kod weryfikacyjny Zipp";
+  const intro = isReset
+    ? "Wpisz poniższy 6-cyfrowy kod w aplikacji, aby ustawić nowe hasło do konta:"
+    : "Wpisz poniższy 6-cyfrowy kod w aplikacji, aby potwierdzić swój adres e-mail i ustawić hasło:";
 
   const htmlBody = [
     '<div style="font-family:Arial,Helvetica,sans-serif;max-width:480px;margin:0 auto;padding:24px;border:1px solid #d8dee6;border-radius:10px;background:#ffffff;color:#14181f;">',
     '<div style="height:4px;background:#ff5a1f;border-radius:2px;margin-bottom:18px;"></div>',
-    '<h2 style="margin:0 0 12px 0;font-size:20px;">Kod weryfikacyjny Zipp</h2>',
-    '<p style="margin:0 0 16px 0;font-size:14px;color:#475467;">Wpisz poniższy 6-cyfrowy kod w aplikacji, aby potwierdzić swój adres e-mail i ustawić hasło:</p>',
+    `<h2 style="margin:0 0 12px 0;font-size:20px;">${heading}</h2>`,
+    `<p style="margin:0 0 16px 0;font-size:14px;color:#475467;">${intro}</p>`,
     `<div style="font-size:28px;font-weight:700;letter-spacing:6px;font-family:monospace;padding:14px 16px;text-align:center;background:#f2f4f7;border:1px solid #d8dee6;border-radius:8px;color:#14181f;">${code}</div>`,
-    '<p style="margin:16px 0 0 0;font-size:12px;color:#667085;">Kod jest ważny przez 5 minut. Jeśli to nie Ty próbujesz utworzyć konto, zignoruj tę wiadomość.</p>',
+    '<p style="margin:16px 0 0 0;font-size:12px;color:#667085;">Kod jest ważny przez 5 minut. Jeśli to nie Twoja akcja, zignoruj tę wiadomość.</p>',
     "</div>",
   ].join("");
 
@@ -375,6 +393,10 @@ async function sendOtpEmail(emailCfg, toEmail, code) {
     }
     throw new Error(rawMsg || `Błąd wysyłki e-maila przez Resend (${resp.status}).`);
   }
+}
+
+async function sendResetOtpEmail(emailCfg, toEmail, code) {
+  return sendOtpEmail(emailCfg, toEmail, code, true);
 }
 
 async function readJsonBody(req) {
@@ -437,8 +459,9 @@ module.exports = async function handler(req, res) {
   const missingVars = [];
   if (!sa) missingVars.push("FIREBASE_SERVICE_ACCOUNT_JSON");
 
-  const emailCfg = action === "send_code" ? getEmailProviderConfig() : { provider: "unused" };
-  if (action === "send_code") {
+  const needsEmailSend = action === "send_code" || action === "send_reset_code";
+  const emailCfg = needsEmailSend ? getEmailProviderConfig() : { provider: "unused" };
+  if (needsEmailSend) {
     if (!emailCfg) missingVars.push("BREVO_API_KEY (z EMAIL_FROM) lub RESEND_API_KEY");
     else if (emailCfg.error) {
       return sendJson(res, 503, { error: emailCfg.error });
@@ -513,6 +536,114 @@ module.exports = async function handler(req, res) {
       });
 
       return sendJson(res, 200, { ok: true, email, expiresAtMs });
+    }
+
+    if (action === "send_reset_code") {
+      const account = await fsGet(sa, accessToken, "email_accounts", keyHash);
+      if (!account) {
+        const existingFb = await lookupFirebaseUserByEmail(sa, accessToken, email);
+        if (existingFb) {
+          return sendJson(res, 409, {
+            error: "To konto zostało utworzone przez Google. Zaloguj się przyciskiem „Kontynuuj przez Google” powyżej.",
+          });
+        }
+        return sendJson(res, 404, {
+          error: "Nie znaleziono konta e-mail dla tego adresu.",
+        });
+      }
+
+      const prevChallenge = await fsGet(sa, accessToken, "email_reset_challenges", keyHash);
+      let windowStartMs = nowMs;
+      let sentCount = 0;
+
+      if (prevChallenge) {
+        if (nowMs - Number(prevChallenge.createdAtMs || 0) < OTP_RESEND_COOLDOWN_MS) {
+          const waitSec = Math.max(1, Math.ceil((OTP_RESEND_COOLDOWN_MS - (nowMs - Number(prevChallenge.createdAtMs || 0))) / 1000));
+          return sendJson(res, 429, {
+            error: `Poczekaj ${waitSec} s przed wysłaniem kolejnego kodu resetu.`,
+          });
+        }
+        if (nowMs - Number(prevChallenge.windowStartMs || 0) < OTP_RATE_WINDOW_MS) {
+          windowStartMs = Number(prevChallenge.windowStartMs || nowMs);
+          sentCount = Number(prevChallenge.sentCount || 0);
+          if (sentCount >= OTP_MAX_SENDS_PER_WINDOW) {
+            return sendJson(res, 429, {
+              error: "Przekroczono limit wysłanych kodów resetu. Spróbuj za godzinę.",
+            });
+          }
+        }
+      }
+
+      const code = String(crypto.randomInt(100000, 1000000));
+      const salt = crypto.randomBytes(16).toString("hex");
+      const codeHash = hashSecret(code, salt);
+      const expiresAtMs = nowMs + OTP_TTL_MS;
+
+      await sendResetOtpEmail(emailCfg, email, code);
+
+      await fsSet(sa, accessToken, "email_reset_challenges", keyHash, {
+        email,
+        codeHash,
+        salt,
+        attempts: 0,
+        sentCount: sentCount + 1,
+        windowStartMs,
+        createdAtMs: nowMs,
+        expiresAtMs,
+      });
+
+      return sendJson(res, 200, { ok: true, email, expiresAtMs });
+    }
+
+    if (action === "reset_password") {
+      const code = typeof body.code === "string" ? body.code.trim() : "";
+      const newPassword = typeof body.newPassword === "string" ? body.newPassword : "";
+      if (!/^\d{6}$/.test(code)) {
+        return sendJson(res, 400, { error: "Kod resetu musi mieć dokładnie 6 cyfr." });
+      }
+      if (newPassword.length < MIN_PASSWORD_LENGTH || newPassword.length > MAX_PASSWORD_LENGTH) {
+        return sendJson(res, 400, {
+          error: `Nowe hasło musi mieć od ${MIN_PASSWORD_LENGTH} do ${MAX_PASSWORD_LENGTH} znaków.`,
+        });
+      }
+
+      const challenge = await fsGet(sa, accessToken, "email_reset_challenges", keyHash);
+      if (!challenge || nowMs > Number(challenge.expiresAtMs || 0)) {
+        if (challenge) await fsDelete(sa, accessToken, "email_reset_challenges", keyHash);
+        return sendJson(res, 400, { error: "Kod wygasł lub nie istnieje. Wyślij nowy kod resetu." });
+      }
+      const attempts = Number(challenge.attempts || 0);
+      if (attempts >= OTP_MAX_VERIFY_ATTEMPTS) {
+        await fsDelete(sa, accessToken, "email_reset_challenges", keyHash);
+        return sendJson(res, 429, { error: "Przekroczono liczbę prób. Wyślij nowy kod resetu." });
+      }
+      if (!timingSafeHexEqual(hashSecret(code, challenge.salt), challenge.codeHash)) {
+        await fsSet(sa, accessToken, "email_reset_challenges", keyHash, {
+          ...challenge,
+          attempts: attempts + 1,
+        });
+        return sendJson(res, 400, { error: "Niepoprawny kod resetu." });
+      }
+
+      const account = await fsGet(sa, accessToken, "email_accounts", keyHash);
+      if (!account) {
+        await fsDelete(sa, accessToken, "email_reset_challenges", keyHash);
+        return sendJson(res, 404, { error: "Nie znaleziono konta e-mail." });
+      }
+
+      const passwordSalt = crypto.randomBytes(16).toString("hex");
+      const passwordHash = hashSecret(newPassword, passwordSalt);
+      await fsSet(sa, accessToken, "email_accounts", keyHash, {
+        ...account,
+        passwordSalt,
+        passwordHash,
+        failedAttempts: 0,
+        lockedUntilMs: 0,
+        updatedAtMs: nowMs,
+      });
+
+      await fsDelete(sa, accessToken, "email_reset_challenges", keyHash);
+      return sendJson(res, 200, { ok: true, email });
     }
 
     if (action === "verify_code") {

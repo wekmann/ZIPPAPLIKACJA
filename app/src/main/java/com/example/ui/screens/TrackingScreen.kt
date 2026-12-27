@@ -85,6 +85,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.Image
+import androidx.compose.material.icons.outlined.AltRoute
+import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material.icons.outlined.MoreTime
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.ui.graphics.ImageBitmap
+import com.example.data.firebase.CloudLocker
+import com.example.ui.components.LockerPickerDialog
+import com.example.util.BarcodeBitmapCache
 import com.example.data.local.ShipmentEntity
 import com.example.data.local.StatusHistoryEntity
 import com.example.data.model.DeliveryMethod
@@ -94,6 +104,7 @@ import com.example.data.model.ShipmentStatus
 import com.example.ui.components.DigitalCodeBadgeCard
 import com.example.ui.components.ShipmentStatusBadge
 import com.example.ui.components.StatusTimeline
+import com.example.ui.components.ZippAnimatedCheckmark
 import com.example.ui.components.ZippAnimatedReveal
 import com.example.ui.components.ZippEntrance
 import com.example.ui.components.ZippLabelPreviewCard
@@ -113,12 +124,18 @@ fun TrackingScreen(
   history: List<StatusHistoryEntity>,
   monoLogo: Boolean,
   currentUserEmail: String? = null,
+  activeLockers: List<CloudLocker> = emptyList(),
+  favoriteLockerCodes: Set<String> = emptySet(),
+  onToggleFavoriteLocker: (String) -> Unit = {},
   onToggleMonoLogo: (Boolean) -> Unit,
   onSearch: (String) -> Unit,
   onOpenPdf: (ShipmentEntity) -> Unit,
   onSharePdf: (ShipmentEntity) -> Unit,
   onShareStatus: (ShipmentEntity) -> Unit = {},
   onResend: (ShipmentEntity) -> Unit = {},
+  onOpenLockerRemotely: (ShipmentEntity) -> Unit = {},
+  onExtendPickupDeadline: (ShipmentEntity) -> Unit = {},
+  onRedirectShipment: (ShipmentEntity, DeliveryMethod, String, String, String, String, String) -> Unit = { _, _, _, _, _, _, _ -> },
   onCopied: (String) -> Unit = {},
   listState: LazyListState = rememberLazyListState(),
   modifier: Modifier = Modifier,
@@ -130,6 +147,10 @@ fun TrackingScreen(
   var previewTab by remember { mutableIntStateOf(0) }
   var listFilter by remember { mutableIntStateOf(0) } // 0=Wszystkie, 1=Aktywne, 2=Odbierane, 3=Nadane, 4=Doręczone
   var showFullDetails by remember(shipment?.trackingNumber) { mutableStateOf(false) }
+  var showRemoteOpenDialog by remember(shipment?.trackingNumber) { mutableStateOf(false) }
+  var showRedirectDialog by remember(shipment?.trackingNumber) { mutableStateOf(false) }
+  var showRedirectLockerPicker by remember { mutableStateOf(false) }
+  var redirectSelectedLocker by remember { mutableStateOf<CloudLocker?>(null) }
 
   val filteredChips =
     remember(allShipments, listFilter, currentUserEmail) {
@@ -466,7 +487,72 @@ fun TrackingScreen(
                       trackColor = fg.copy(alpha = 0.18f),
                       strokeCap = StrokeCap.Round,
                     )
+
+                    if (ZippFormatters.isLockerMethod(shipment.deliveryMethod) || shipment.destinationCode.contains("-")) {
+                      Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                      ) {
+                        Button(
+                          onClick = {
+                            onOpenLockerRemotely(shipment)
+                            showRemoteOpenDialog = true
+                          },
+                          colors = ButtonDefaults.buttonColors(containerColor = ZippOrange, contentColor = Color.White),
+                          shape = RoundedCornerShape(999.dp),
+                          modifier = Modifier.weight(1f).height(48.dp).testTag("tracking_open_locker_button"),
+                        ) {
+                          Icon(Icons.Outlined.LockOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                          Spacer(Modifier.width(6.dp))
+                          Text(
+                            if (shipment.lockerOpenedAtMs != null) "Skrytka otwarta" else "Otwórz skrytkę",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                          )
+                        }
+                        OutlinedButton(
+                          enabled = !shipment.pickupExtended && !expired,
+                          onClick = { onExtendPickupDeadline(shipment) },
+                          shape = RoundedCornerShape(999.dp),
+                          modifier = Modifier.weight(0.85f).height(48.dp).testTag("tracking_extend_pickup_button"),
+                        ) {
+                          Icon(Icons.Outlined.MoreTime, contentDescription = null, modifier = Modifier.size(18.dp))
+                          Spacer(Modifier.width(4.dp))
+                          Text(
+                            if (shipment.pickupExtended) "Przedłużono" else "+24h odbiór",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                          )
+                        }
+                      }
+                    }
                   }
+                }
+              }
+
+              val canRedirect =
+                shipment.status !in setOf(
+                  ShipmentStatus.OUT_FOR_DELIVERY.name,
+                  ShipmentStatus.DELIVERED.name,
+                  ShipmentStatus.RETURNED_TO_SENDER.name,
+                ) && shipment.redirectCount < 3
+
+              if (canRedirect) {
+                OutlinedButton(
+                  onClick = {
+                    redirectSelectedLocker = null
+                    showRedirectDialog = true
+                  },
+                  shape = RoundedCornerShape(999.dp),
+                  modifier = Modifier.fillMaxWidth().height(48.dp).testTag("tracking_redirect_button"),
+                ) {
+                  Icon(Icons.Outlined.AltRoute, contentDescription = null, modifier = Modifier.size(18.dp), tint = ZippOrange)
+                  Spacer(Modifier.width(6.dp))
+                  Text(
+                    "Przekieruj paczkę (${3 - shipment.redirectCount} pozostałe)",
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
                 }
               }
 
@@ -616,6 +702,198 @@ fun TrackingScreen(
     }
 
     item(key = "bottom_spacer") { Spacer(Modifier.height(16.dp)) }
+  }
+
+  val activeShipment = shipment
+  if (showRemoteOpenDialog && activeShipment != null) {
+    val pickupPin = activeShipment.trackingNumber.takeLast(6)
+    var qrBitmap by remember(activeShipment.trackingNumber) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(activeShipment.trackingNumber) {
+      qrBitmap = BarcodeBitmapCache.getQr("ZIPP_OPEN|${activeShipment.trackingNumber}|$pickupPin", 340)
+    }
+    AlertDialog(
+      onDismissRequest = { showRemoteOpenDialog = false },
+      shape = RoundedCornerShape(28.dp),
+      title = {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          ZippAnimatedCheckmark(color = palette.successFg, size = 28.dp)
+          Text("Skrytka otwarta zdalnie", style = MaterialTheme.typography.titleLarge)
+        }
+      },
+      text = {
+        Column(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          Text(
+            "Automat: ${activeShipment.destinationCode.ifBlank { activeShipment.recipientCity }}",
+            style = MaterialTheme.typography.labelLarge,
+            color = palette.orangeFg,
+          )
+          Text(
+            "Kod odbioru: $pickupPin",
+            fontFamily = RobotoMono,
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+          )
+          qrBitmap?.let { bmp ->
+            Surface(
+              shape = RoundedCornerShape(20.dp),
+              color = Color.White,
+              modifier = Modifier.padding(4.dp),
+            ) {
+              Image(
+                bitmap = bmp,
+                contentDescription = "Kod QR do odbioru z automatu",
+                modifier = Modifier.size(180.dp).padding(10.dp),
+              )
+            }
+          }
+          Text(
+            "Zeskanuj kod QR przy automacie lub wpisz 6-cyfrowy kod. Wyjmij paczkę i zamknij drzwiczki.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+          )
+        }
+      },
+      confirmButton = {
+        Button(
+          onClick = { showRemoteOpenDialog = false },
+          colors = ButtonDefaults.buttonColors(containerColor = ZippOrange, contentColor = Color.White),
+          shape = RoundedCornerShape(999.dp),
+        ) {
+          Text("Gotowe")
+        }
+      },
+    )
+  }
+
+  if (showRedirectLockerPicker) {
+    LockerPickerDialog(
+      lockers = activeLockers,
+      favoriteCodes = favoriteLockerCodes,
+      selectedCode = redirectSelectedLocker?.code.orEmpty(),
+      onToggleFavorite = onToggleFavoriteLocker,
+      onSelect = { lk ->
+        redirectSelectedLocker = lk
+        showRedirectLockerPicker = false
+      },
+      onDismiss = { showRedirectLockerPicker = false },
+    )
+  }
+
+  if (showRedirectDialog && activeShipment != null) {
+    var redirectToLocker by remember { mutableStateOf(true) }
+    var newStreet by remember(activeShipment.trackingNumber) { mutableStateOf(activeShipment.recipientStreet) }
+    var newZip by remember(activeShipment.trackingNumber) { mutableStateOf(activeShipment.recipientZip) }
+    var newCity by remember(activeShipment.trackingNumber) { mutableStateOf(activeShipment.recipientCity) }
+    var newNotes by remember(activeShipment.trackingNumber) { mutableStateOf(activeShipment.notes) }
+    var errText by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(redirectSelectedLocker) {
+      redirectSelectedLocker?.let { lk ->
+        newStreet = "${lk.name} (${lk.street})"
+        if (lk.zip.isNotBlank()) newZip = lk.zip
+        if (lk.city.isNotBlank()) newCity = lk.city
+        errText = null
+      }
+    }
+
+    AlertDialog(
+      onDismissRequest = { showRedirectDialog = false },
+      shape = RoundedCornerShape(28.dp),
+      title = { Text("Przekieruj paczkę w trasie", style = MaterialTheme.typography.titleLarge) },
+      text = {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+              selected = redirectToLocker,
+              onClick = { redirectToLocker = true },
+              label = { Text("Do automatu", maxLines = 1) },
+            )
+            FilterChip(
+              selected = !redirectToLocker,
+              onClick = { redirectToLocker = false },
+              label = { Text("Nowy adres", maxLines = 1) },
+            )
+          }
+          if (redirectToLocker) {
+            OutlinedButton(
+              onClick = { showRedirectLockerPicker = true },
+              shape = RoundedCornerShape(999.dp),
+              modifier = Modifier.fillMaxWidth().height(48.dp).testTag("redirect_pick_locker_button"),
+            ) {
+              Text(
+                redirectSelectedLocker?.let { "${it.code} · ${it.city}" } ?: "Wybierz automat z listy",
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+          }
+          OutlinedTextField(
+            value = newStreet,
+            onValueChange = { newStreet = it; errText = null },
+            label = { Text(if (redirectToLocker) "Automat / ulica" else "Nowa ulica i numer") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+          )
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+              value = newZip,
+              onValueChange = { newZip = ZippFormatters.formatPostalInput(it); errText = null },
+              label = { Text("Kod") },
+              singleLine = true,
+              modifier = Modifier.weight(0.42f),
+            )
+            OutlinedTextField(
+              value = newCity,
+              onValueChange = { newCity = it; errText = null },
+              label = { Text("Miasto") },
+              singleLine = true,
+              modifier = Modifier.weight(0.58f),
+            )
+          }
+          OutlinedTextField(
+            value = newNotes,
+            onValueChange = { newNotes = it },
+            label = { Text("Uwagi (opcjonalnie)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+          )
+          if (errText != null) {
+            Text(errText.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+          }
+        }
+      },
+      confirmButton = {
+        Button(
+          colors = ButtonDefaults.buttonColors(containerColor = ZippOrange, contentColor = Color.White),
+          shape = RoundedCornerShape(999.dp),
+          onClick = {
+            if (newStreet.trim().length < 2 || newCity.trim().length < 2) {
+              errText = "Uzupełnij ulicę/automat oraz miasto."
+              return@Button
+            }
+            val method =
+              if (redirectToLocker) DeliveryMethod.LOCKER_STANDARD
+              else DeliveryMethod.COURIER_STANDARD
+            val dest = redirectSelectedLocker?.code.orEmpty()
+            onRedirectShipment(activeShipment, method, dest, newStreet, newZip, newCity, newNotes)
+            showRedirectDialog = false
+          },
+          modifier = Modifier.testTag("redirect_confirm_button"),
+        ) {
+          Text("Potwierdź")
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { showRedirectDialog = false }) {
+          Text("Anuluj")
+        }
+      },
+    )
   }
 }
 

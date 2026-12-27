@@ -146,9 +146,42 @@ service cloud.firestore {
              (!('assignedCourierName' in data) || (data.assignedCourierName is string && data.assignedCourierName.size() <= 120)) &&
              (!('notes' in data) || (data.notes is string && data.notes.size() <= 300)) &&
              (!('referenceNumber' in data) || (data.referenceNumber is string && data.referenceNumber.size() <= 80)) &&
-             data.maskRecipientPhone is bool &&
-             (!('pickupDeadlineAtMs' in data) || (data.pickupDeadlineAtMs is int && data.pickupDeadlineAtMs > 0)) &&
-             data.createdAt is timestamp && data.createdAt <= request.time &&
+              data.maskRecipientPhone is bool &&
+              (!('pickupDeadlineAtMs' in data) || (data.pickupDeadlineAtMs is int && data.pickupDeadlineAtMs > 0)) &&
+              (!('lockerOpenedAtMs' in data) || (data.lockerOpenedAtMs is int && data.lockerOpenedAtMs >= 0)) &&
+              (!('pickupExtended' in data) || data.pickupExtended is bool) &&
+              (!('redirectCount' in data) || (data.redirectCount is int && data.redirectCount >= 0 && data.redirectCount <= 5)) &&
+              (!('sourcePartner' in data) || (data.sourcePartner is string && data.sourcePartner.size() <= 120)) &&
+              (!('externalOrderId' in data) || (data.externalOrderId is string && data.externalOrderId.size() <= 100)) &&
+              data.createdAt is timestamp && data.createdAt <= request.time &&
+              data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidLocker(data, lockerId) {
+      return data.code is string && data.code == lockerId &&
+             data.code.size() >= 2 && data.code.size() <= 32 &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+             data.city is string && data.city.size() >= 2 && data.city.size() <= 80 &&
+             (!('zip' in data) || (data.zip is string && data.zip.size() <= 20)) &&
+             data.street is string && data.street.size() >= 2 && data.street.size() <= 180 &&
+             (!('lat' in data) || (data.lat is number && data.lat >= -90 && data.lat <= 90)) &&
+             (!('lng' in data) || (data.lng is number && data.lng >= -180 && data.lng <= 180)) &&
+             data.active is bool &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAddressBookEntry(data, entryId) {
+      return data.entryId is string && data.entryId == entryId &&
+             data.entryType is string && data.entryType in ['SENDER', 'RECIPIENT', 'FAVORITE_LOCKER'] &&
+             data.label is string && data.label.size() >= 1 && data.label.size() <= 100 &&
+             (!('name' in data) || (data.name is string && data.name.size() <= 120)) &&
+             (!('street' in data) || (data.street is string && data.street.size() <= 180)) &&
+             (!('zip' in data) || (data.zip is string && data.zip.size() <= 20)) &&
+             (!('city' in data) || (data.city is string && data.city.size() <= 80)) &&
+             (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 180)) &&
+             (!('lockerCode' in data) || (data.lockerCode is string && data.lockerCode.size() <= 32)) &&
+             (!('isDefault' in data) || data.isDefault is bool) &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
@@ -159,6 +192,16 @@ service cloud.firestore {
          (data.senderAccountEmail == userEmailLower() ||
           data.recipientEmail == userEmailLower()))
       );
+    }
+
+    match /partner_api_keys/{keyId} {
+      allow read, write: if false;
+    }
+
+    match /lockers/{lockerId} {
+      allow get, list: if isSignedIn();
+      allow create, update: if isValidId(lockerId) && isAdmin() && isValidLocker(incoming(), lockerId);
+      allow delete: if isValidId(lockerId) && isAdmin();
     }
 
     match /users/{userId} {
@@ -204,6 +247,12 @@ service cloud.firestore {
                        );
 
       allow delete: if isValidId(userId) && isAdmin();
+
+      match /address_book/{entryId} {
+        allow get, list: if isValidId(userId) && isOwner(userId);
+        allow create, update: if isValidId(userId) && isValidId(entryId) && isOwner(userId) && isValidAddressBookEntry(incoming(), entryId);
+        allow delete: if isValidId(userId) && isValidId(entryId) && isOwner(userId);
+      }
 
       match /shipments/{shipmentId} {
         allow get: if isValidId(userId) && isValidId(shipmentId) && (isOwner(userId) || isAdmin());
@@ -251,7 +300,8 @@ service cloud.firestore {
                          'shipmentType', 'deliveryMethod', 'parcelSize', 'weightKg', 'fragile', 'codAmountPln', 'pricePln',
                          'labelFormat', 'digitalCode', 'physicalLabelAttached', 'status', 'currentLocationText',
                          'destinationCode', 'regionCode', 'assignedCourierName', 'notes', 'referenceNumber', 'maskRecipientPhone',
-                         'pickupDeadlineAtMs', 'createdAt', 'updatedAt'
+                         'pickupDeadlineAtMs', 'lockerOpenedAtMs', 'pickupExtended', 'redirectCount',
+                         'sourcePartner', 'externalOrderId', 'createdAt', 'updatedAt'
                        ]) &&
                        isValidSharedShipment(incoming(), shipmentId);
 
@@ -276,7 +326,27 @@ service cloud.firestore {
                           incoming().status in ['CREATED', 'AWAITING_DROPOFF', 'ACCEPTED'] &&
                           incoming().diff(existing()).affectedKeys().hasOnly([
                             'status', 'currentLocationText', 'physicalLabelAttached', 'updatedAt'
-                          ]))
+                          ])) ||
+                         (isShipmentParticipant(existing()) &&
+                          existing().status == 'DELIVERED' &&
+                          incoming().status == existing().status &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'lockerOpenedAtMs', 'pickupDeadlineAtMs', 'pickupExtended', 'updatedAt'
+                          ]) &&
+                          (!incoming().diff(existing()).affectedKeys().hasAny(['pickupDeadlineAtMs', 'pickupExtended']) ||
+                           (existing().get('pickupExtended', false) == false &&
+                            incoming().get('pickupExtended', false) == true &&
+                            incoming().pickupDeadlineAtMs <= existing().get('pickupDeadlineAtMs', 0) + 86400000))) ||
+                         (isShipmentParticipant(existing()) &&
+                          !(existing().status in ['OUT_FOR_DELIVERY', 'DELIVERED', 'RETURNED_TO_SENDER']) &&
+                          incoming().status == existing().status &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'deliveryMethod', 'destinationCode', 'regionCode',
+                            'recipientStreet', 'recipientZip', 'recipientCity',
+                            'notes', 'redirectCount', 'updatedAt'
+                          ]) &&
+                          incoming().get('redirectCount', 0) <= existing().get('redirectCount', 0) + 1 &&
+                          incoming().get('redirectCount', 0) <= 3)
                        );
 
       allow delete: if isValidId(shipmentId) && isSignedIn() && (existing().senderUid == request.auth.uid || isAdmin());

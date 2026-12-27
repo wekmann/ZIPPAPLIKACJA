@@ -5,12 +5,12 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.fragment.app.FragmentActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -24,14 +24,20 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -40,6 +46,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.AddBox
+import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Search
@@ -57,6 +64,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
@@ -71,7 +79,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -80,24 +90,29 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.auth.HttpEmailOtpClient
+import com.example.data.firebase.GoogleAuthHelper
 import com.example.data.local.SessionPreferences
 import com.example.data.local.ZippDatabase
 import com.example.ui.AppDestination
 import com.example.ui.ZippViewModel
+import com.example.ui.components.BiometricPromptHelper
+import com.example.ui.components.ZippLaunchSplash
 import com.example.ui.screens.AccountScreen
 import com.example.ui.screens.CreateShipmentScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.OnboardingAuthScreen
 import com.example.ui.screens.TrackingScreen
-import com.example.ui.components.ZippLaunchSplash
 import com.example.ui.theme.LocalReducedMotion
 import com.example.ui.theme.LocalZippColors
 import com.example.ui.theme.ZippOrange
@@ -112,7 +127,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
   private val pendingTrackingFromNotification = MutableStateFlow<String?>(null)
 
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -186,24 +201,28 @@ private fun ZippRoot(
 
   var firebaseUser by remember { mutableStateOf(runCatching { Firebase.auth.currentUser }.getOrNull()) }
   var purgeReady by remember { mutableStateOf(false) }
+  var initialBiometricLocked by remember { mutableStateOf(false) }
 
   LaunchedEffect(Unit) {
-    withContext(Dispatchers.IO) {
-      val prefs = SessionPreferences(app)
-      if (!prefs.accountsPurgedV6.first()) {
-        val db = ZippDatabase.getInstance(app)
-        val sql = db.openHelper.writableDatabase
-        sql.execSQL("DELETE FROM audit_logs")
-        sql.execSQL("DELETE FROM offline_queue")
-        sql.execSQL("DELETE FROM users")
-        sql.execSQL("UPDATE shipments SET ownerUserId = NULL")
-        prefs.setCurrentUserId(null)
-        prefs.setActiveStaffUserId(null)
-        prefs.setPortalAdminPasswordClaimed(false)
-        prefs.setAccountsPurgedV6(true)
-        runCatching { Firebase.auth.signOut() }
+    val bio =
+      withContext(Dispatchers.IO) {
+        val prefs = SessionPreferences(app)
+        if (!prefs.accountsPurgedV6.first()) {
+          val db = ZippDatabase.getInstance(app)
+          val sql = db.openHelper.writableDatabase
+          sql.execSQL("DELETE FROM audit_logs")
+          sql.execSQL("DELETE FROM offline_queue")
+          sql.execSQL("DELETE FROM users")
+          sql.execSQL("UPDATE shipments SET ownerUserId = NULL")
+          prefs.setCurrentUserId(null)
+          prefs.setActiveStaffUserId(null)
+          prefs.setPortalAdminPasswordClaimed(false)
+          prefs.setAccountsPurgedV6(true)
+          runCatching { Firebase.auth.signOut() }
+        }
+        prefs.biometricLockEnabled.first()
       }
-    }
+    initialBiometricLocked = bio
     firebaseUser = runCatching { Firebase.auth.currentUser }.getOrNull()
     kotlinx.coroutines.delay(380L)
     purgeReady = true
@@ -270,6 +289,7 @@ private fun ZippRoot(
         }
         ZippApp(
           vm = vm,
+          initialBiometricLocked = initialBiometricLocked,
           onSignOut = {
             vm.onSignedOut()
           },
@@ -282,9 +302,12 @@ private fun ZippRoot(
 @Composable
 private fun ZippApp(
   vm: ZippViewModel,
+  initialBiometricLocked: Boolean,
   onSignOut: () -> Unit,
 ) {
   val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  val credentialManager = remember(context) { CredentialManager.create(context) }
   val palette = LocalZippColors.current
   val reduced = LocalReducedMotion.current
   val currentDest by vm.currentDest.collectAsStateWithLifecycle()
@@ -297,6 +320,10 @@ private fun ZippApp(
   val myNotifications by vm.myNotifications.collectAsStateWithLifecycle()
   val trackedShipment by vm.trackedShipment.collectAsStateWithLifecycle()
   val trackedHistory by vm.trackedHistory.collectAsStateWithLifecycle()
+  val activeLockers by vm.activeLockers.collectAsStateWithLifecycle()
+  val addressBook by vm.addressBook.collectAsStateWithLifecycle()
+  val favoriteLockerCodes by vm.favoriteLockerCodes.collectAsStateWithLifecycle()
+  val biometricLockEnabled by vm.biometricLockEnabled.collectAsStateWithLifecycle()
   val monoLogo by vm.monoLabelLogo.collectAsStateWithLifecycle()
   val themeMode by vm.themeMode.collectAsStateWithLifecycle()
   val resendTemplate by vm.resendTemplate.collectAsStateWithLifecycle()
@@ -306,6 +333,24 @@ private fun ZippApp(
   val lastCreated by vm.lastCreatedShipment.collectAsStateWithLifecycle()
   val toast by vm.toastMessage.collectAsStateWithLifecycle()
   val busy by vm.busy.collectAsStateWithLifecycle()
+
+  var sessionBiometricUnlocked by remember { mutableStateOf(!initialBiometricLocked) }
+  var biometricError by remember { mutableStateOf<String?>(null) }
+  val biometricLocked = biometricLockEnabled && !sessionBiometricUnlocked
+
+  LaunchedEffect(biometricLocked) {
+    if (biometricLocked && BiometricPromptHelper.isDeviceAuthAvailable(context)) {
+      biometricError = null
+      BiometricPromptHelper.authenticate(
+        context = context,
+        onSuccess = {
+          sessionBiometricUnlocked = true
+          biometricError = null
+        },
+        onError = { msg -> biometricError = msg },
+      )
+    }
+  }
 
   // Persistent LazyListStates across bottom tab switches so scroll position never resets
   val homeListState = rememberLazyListState()
@@ -537,12 +582,18 @@ private fun ZippApp(
                   history = trackedHistory,
                   monoLogo = monoLogo,
                   currentUserEmail = currentUser?.email,
+                  activeLockers = activeLockers,
+                  favoriteLockerCodes = favoriteLockerCodes,
+                  onToggleFavoriteLocker = vm::toggleFavoriteLocker,
                   onToggleMonoLogo = vm::setMonoLabelLogo,
                   onSearch = vm::setTrackingQuery,
                   onOpenPdf = { s -> vm.exportAndOpenLabelPdf(context, s) },
                   onSharePdf = { s -> vm.exportAndShareLabelPdf(context, s) },
                   onShareStatus = { s -> vm.shareShipmentSummary(context, s) },
                   onResend = vm::startResend,
+                  onOpenLockerRemotely = vm::openLockerRemotely,
+                  onExtendPickupDeadline = vm::extendLockerPickupDeadline,
+                  onRedirectShipment = vm::redirectShipment,
                   onCopied = vm::showToast,
                   listState = trackListState,
                 )
@@ -551,6 +602,10 @@ private fun ZippApp(
                 CreateShipmentScreen(
                   currentUser = currentUser,
                   savedShipments = myShipments,
+                  addressBook = addressBook,
+                  activeLockers = activeLockers,
+                  favoriteLockerCodes = favoriteLockerCodes,
+                  onToggleFavoriteLocker = vm::toggleFavoriteLocker,
                   resendTemplate = resendTemplate,
                   onConsumeResendTemplate = vm::consumeResendTemplate,
                   busy = busy,
@@ -569,6 +624,15 @@ private fun ZippApp(
                   currentUser = currentUser,
                   shipments = myShipments,
                   notifications = myNotifications,
+                  addressBook = addressBook,
+                  onSaveAddressBookEntry = vm::saveAddressBookEntry,
+                  onDeleteAddressBookEntry = vm::deleteAddressBookEntry,
+                  biometricLockEnabled = biometricLockEnabled,
+                  onSetBiometricLockEnabled = { enabled ->
+                    sessionBiometricUnlocked = true
+                    vm.setBiometricLockEnabled(enabled)
+                  },
+                  onBiometricMessage = vm::showToast,
                   monoLogo = monoLogo,
                   onToggleMonoLogo = vm::setMonoLabelLogo,
                   themeMode = themeMode,
@@ -589,6 +653,83 @@ private fun ZippApp(
                   onOpenTracking = vm::openTracking,
                   listState = accountListState,
                 )
+            }
+          }
+        }
+      }
+    }
+
+    if (biometricLocked) {
+      Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background,
+      ) {
+        Box(
+          modifier = Modifier.fillMaxSize().padding(24.dp),
+          contentAlignment = Alignment.Center,
+        ) {
+          Column(
+            modifier = Modifier.fillMaxWidth().widthIn(max = 380.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+          ) {
+            Surface(
+              shape = RoundedCornerShape(24.dp),
+              color = palette.orangeBg,
+              modifier = Modifier.size(72.dp),
+            ) {
+              Icon(
+                Icons.Outlined.Fingerprint,
+                contentDescription = null,
+                tint = ZippOrange,
+                modifier = Modifier.padding(16.dp),
+              )
+            }
+            Text(
+              "Aplikacja Zipp zablokowana",
+              style = MaterialTheme.typography.headlineSmall,
+              fontWeight = FontWeight.Bold,
+              textAlign = TextAlign.Center,
+            )
+            Text(
+              "Potwierdź tożsamość odciskiem palca, twarzą lub kodem PIN, aby uzyskać dostęp do paczek i kodów odbioru.",
+              style = MaterialTheme.typography.bodyMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              textAlign = TextAlign.Center,
+            )
+            if (biometricError != null) {
+              Text(
+                biometricError.orEmpty(),
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.dangerFg,
+                textAlign = TextAlign.Center,
+              )
+            }
+            Spacer(Modifier.height(4.dp))
+            Button(
+              onClick = {
+                biometricError = null
+                BiometricPromptHelper.authenticate(
+                  context = context,
+                  onSuccess = {
+                    sessionBiometricUnlocked = true
+                    biometricError = null
+                  },
+                  onError = { msg -> biometricError = msg },
+                )
+              },
+              shape = RoundedCornerShape(999.dp),
+              colors = ButtonDefaults.buttonColors(containerColor = ZippOrange, contentColor = Color.White),
+              modifier = Modifier.fillMaxWidth().height(50.dp).testTag("biometric_unlock_button"),
+            ) {
+              Text("Odblokuj Zipp")
+            }
+            OutlinedButton(
+              onClick = { GoogleAuthHelper.signOut(credentialManager, scope, onSignOut) },
+              shape = RoundedCornerShape(999.dp),
+              modifier = Modifier.fillMaxWidth().height(48.dp).testTag("biometric_sign_out_button"),
+            ) {
+              Text("Wyloguj się")
             }
           }
         }

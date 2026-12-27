@@ -133,7 +133,45 @@ data class CloudSharedShipment(
   val referenceNumber: String = "",
   val maskRecipientPhone: Boolean = true,
   val pickupDeadlineAtMs: Long? = null,
+  val lockerOpenedAtMs: Long? = null,
+  val pickupExtended: Boolean = false,
+  val redirectCount: Int = 0,
+  val sourcePartner: String = "",
+  val externalOrderId: String = "",
   @ServerTimestamp val createdAt: Timestamp? = null,
+  @ServerTimestamp val updatedAt: Timestamp? = null,
+)
+
+@Keep
+@IgnoreExtraProperties
+data class CloudLocker(
+  @DocumentId val id: String = "",
+  val code: String = "",
+  val name: String = "",
+  val city: String = "",
+  val zip: String = "",
+  val street: String = "",
+  val lat: Double = 50.0619,
+  val lng: Double = 19.9369,
+  val active: Boolean = true,
+  @ServerTimestamp val updatedAt: Timestamp? = null,
+)
+
+@Keep
+@IgnoreExtraProperties
+data class CloudAddressEntry(
+  @DocumentId val id: String = "",
+  val entryId: String = "",
+  val entryType: String = "RECIPIENT", // SENDER, RECIPIENT, FAVORITE_LOCKER
+  val label: String = "",
+  val name: String = "",
+  val street: String = "",
+  val zip: String = "",
+  val city: String = "",
+  val phone: String = "",
+  val email: String = "",
+  val lockerCode: String = "",
+  val isDefault: Boolean = false,
   @ServerTimestamp val updatedAt: Timestamp? = null,
 )
 
@@ -330,8 +368,8 @@ class FirestoreSyncRepository(private val db: FirebaseFirestore) {
   }
 
   /**
-   * Observes both shipments created by the signed-in user AND incoming shipments addressed
-   * to their verified Google email so sender and recipient stay synchronized in real time.
+   * Observes shipments created by the signed-in UID, created via Partner API on their
+   * verified email (`senderAccountEmail`), AND incoming shipments addressed to `recipientEmail`.
    */
   fun observeMySharedShipments(
     uid: String,
@@ -342,7 +380,7 @@ class FirestoreSyncRepository(private val db: FirebaseFirestore) {
     if (uid.isBlank()) {
       return flowOf(SharedShipmentsSnapshot(items = emptyList(), isFromServer = false))
     }
-    val sentFlow =
+    val sentByUidFlow =
       observeQuery(
         query = db.collection("shipments").whereEqualTo("senderUid", uid),
         path = "shipments?senderUid=$uid",
@@ -350,6 +388,17 @@ class FirestoreSyncRepository(private val db: FirebaseFirestore) {
         onError = onError,
       )
     val cleanEmail = email.trim().lowercase()
+    val sentByEmailFlow =
+      if (cleanEmail.isNotBlank() && isEmailVerified) {
+        observeQuery(
+          query = db.collection("shipments").whereEqualTo("senderAccountEmail", cleanEmail),
+          path = "shipments?senderAccountEmail=$cleanEmail",
+          uid = uid,
+          onError = onError,
+        )
+      } else {
+        flowOf(SharedShipmentsSnapshot(items = emptyList(), isFromServer = true))
+      }
     val incomingFlow =
       if (cleanEmail.isNotBlank() && isEmailVerified) {
         observeQuery(
@@ -362,15 +411,135 @@ class FirestoreSyncRepository(private val db: FirebaseFirestore) {
         flowOf(SharedShipmentsSnapshot(items = emptyList(), isFromServer = true))
       }
 
-    return combine(sentFlow, incomingFlow) { sent, incoming ->
+    return combine(sentByUidFlow, sentByEmailFlow, incomingFlow) { sentUid, sentEmail, incoming ->
       val merged = LinkedHashMap<String, CloudSharedShipment>()
-      sent.items.forEach { if (it.trackingNumber.isNotBlank()) merged[it.trackingNumber] = it }
+      sentUid.items.forEach { if (it.trackingNumber.isNotBlank()) merged[it.trackingNumber] = it }
+      sentEmail.items.forEach { if (it.trackingNumber.isNotBlank()) merged[it.trackingNumber] = it }
       incoming.items.forEach { if (it.trackingNumber.isNotBlank()) merged[it.trackingNumber] = it }
       SharedShipmentsSnapshot(
         items = merged.values.sortedByDescending { it.updatedAt?.toDate()?.time ?: it.createdAt?.toDate()?.time ?: 0L },
-        isFromServer = sent.isFromServer && incoming.isFromServer,
-        hasError = sent.hasError || incoming.hasError,
+        isFromServer = sentUid.isFromServer && sentEmail.isFromServer && incoming.isFromServer,
+        hasError = sentUid.hasError || sentEmail.hasError || incoming.hasError,
       )
+    }
+  }
+
+  suspend fun fetchMyShipmentsOnce(
+    uid: String,
+    email: String,
+    isEmailVerified: Boolean,
+  ): Result<List<CloudSharedShipment>> {
+    if (uid.isBlank()) return Result.success(emptyList())
+    return try {
+      val merged = LinkedHashMap<String, CloudSharedShipment>()
+      val byUid = db.collection("shipments").whereEqualTo("senderUid", uid).get().await()
+      byUid.toObjects(CloudSharedShipment::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+        .forEach { if (it.trackingNumber.isNotBlank()) merged[it.trackingNumber] = it }
+      val cleanEmail = email.trim().lowercase()
+      if (cleanEmail.isNotBlank() && isEmailVerified) {
+        val bySenderEmail = db.collection("shipments").whereEqualTo("senderAccountEmail", cleanEmail).get().await()
+        bySenderEmail.toObjects(CloudSharedShipment::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+          .forEach { if (it.trackingNumber.isNotBlank()) merged[it.trackingNumber] = it }
+        val byRecipient = db.collection("shipments").whereEqualTo("recipientEmail", cleanEmail).get().await()
+        byRecipient.toObjects(CloudSharedShipment::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+          .forEach { if (it.trackingNumber.isNotBlank()) merged[it.trackingNumber] = it }
+      }
+      Result.success(merged.values.toList())
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Result.failure(e)
+    }
+  }
+
+  fun observeActiveLockers(): Flow<List<CloudLocker>> = flow {
+    emitAll(
+      db.collection("lockers")
+        .whereEqualTo("active", true)
+        .snapshots()
+        .map { snap ->
+          snap.toObjects(CloudLocker::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            .sortedWith(compareBy<CloudLocker> { it.city.lowercase() }.thenBy { it.code.lowercase() })
+        }
+        .catch { error ->
+          val firestoreError =
+            generateSequence(error) { it.cause }
+              .filterIsInstance<FirebaseFirestoreException>()
+              .firstOrNull()
+          if (firestoreError == null && error is CancellationException) throw error
+          emit(emptyList())
+        }
+    )
+  }
+
+  fun observeAddressBook(uid: String): Flow<List<CloudAddressEntry>> = flow {
+    if (uid.isBlank()) {
+      emit(emptyList())
+      return@flow
+    }
+    emitAll(
+      db.collection("users").document(uid).collection("address_book")
+        .snapshots()
+        .map { snap ->
+          snap.toObjects(CloudAddressEntry::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            .sortedWith(compareByDescending<CloudAddressEntry> { it.isDefault }.thenBy { it.label.lowercase() })
+        }
+        .catch { error ->
+          val firestoreError =
+            generateSequence(error) { it.cause }
+              .filterIsInstance<FirebaseFirestoreException>()
+              .firstOrNull()
+          if (firestoreError == null && error is CancellationException) throw error
+          emit(emptyList())
+        }
+    )
+  }
+
+  suspend fun saveAddressBookEntry(uid: String, entry: CloudAddressEntry): Result<Unit> {
+    val cleanId =
+      entry.entryId
+        .ifBlank { "addr_${System.currentTimeMillis()}" }
+        .replace(Regex("[^a-zA-Z0-9_\\-]"), "_")
+        .take(64)
+    val path = "users/$uid/address_book/$cleanId"
+    return try {
+      requireUser()
+      val payload =
+        mapOf(
+          "entryId" to cleanId,
+          "entryType" to entry.entryType.take(24),
+          "label" to entry.label.trim().ifBlank { entry.name.ifBlank { "Adres Zipp" } }.take(100),
+          "name" to entry.name.trim().take(120),
+          "street" to entry.street.trim().take(180),
+          "zip" to entry.zip.trim().take(20),
+          "city" to entry.city.trim().take(80),
+          "phone" to entry.phone.trim().take(40),
+          "email" to entry.email.trim().lowercase().take(180),
+          "lockerCode" to entry.lockerCode.trim().uppercase().take(32),
+          "isDefault" to entry.isDefault,
+          "updatedAt" to FieldValue.serverTimestamp(),
+        )
+      db.collection("users").document(uid).collection("address_book").document(cleanId).set(payload).await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.WRITE, path)
+      Result.failure(e)
+    }
+  }
+
+  suspend fun deleteAddressBookEntry(uid: String, entryId: String): Result<Unit> {
+    val path = "users/$uid/address_book/$entryId"
+    return try {
+      requireUser()
+      db.collection("users").document(uid).collection("address_book").document(entryId).delete().await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.DELETE, path)
+      Result.failure(e)
     }
   }
 
@@ -533,6 +702,81 @@ class FirestoreSyncRepository(private val db: FirebaseFirestore) {
       throw e
     } catch (e: Exception) {
       handleFirestoreError(e, OperationType.WRITE, docPath)
+      Result.failure(e)
+    }
+  }
+
+  suspend fun openLockerRemotely(trackingNumber: String, openedAtMs: Long): Result<Unit> {
+    val docPath = "shipments/$trackingNumber"
+    return try {
+      requireUser()
+      db.collection("shipments").document(trackingNumber).update(
+        mapOf(
+          "lockerOpenedAtMs" to openedAtMs,
+          "updatedAt" to FieldValue.serverTimestamp(),
+        )
+      ).await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.UPDATE, docPath)
+      Result.failure(e)
+    }
+  }
+
+  suspend fun extendLockerPickupDeadline(trackingNumber: String, newDeadlineAtMs: Long): Result<Unit> {
+    val docPath = "shipments/$trackingNumber"
+    return try {
+      requireUser()
+      db.collection("shipments").document(trackingNumber).update(
+        mapOf(
+          "pickupDeadlineAtMs" to newDeadlineAtMs,
+          "pickupExtended" to true,
+          "updatedAt" to FieldValue.serverTimestamp(),
+        )
+      ).await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.UPDATE, docPath)
+      Result.failure(e)
+    }
+  }
+
+  suspend fun redirectShipment(
+    trackingNumber: String,
+    deliveryMethod: String,
+    destinationCode: String,
+    regionCode: String,
+    recipientStreet: String,
+    recipientZip: String,
+    recipientCity: String,
+    notes: String,
+    nextRedirectCount: Int,
+  ): Result<Unit> {
+    val docPath = "shipments/$trackingNumber"
+    return try {
+      requireUser()
+      db.collection("shipments").document(trackingNumber).update(
+        mapOf(
+          "deliveryMethod" to deliveryMethod,
+          "destinationCode" to destinationCode.take(32),
+          "regionCode" to regionCode.take(16),
+          "recipientStreet" to recipientStreet.take(180),
+          "recipientZip" to recipientZip.take(20),
+          "recipientCity" to recipientCity.take(80),
+          "notes" to notes.take(300),
+          "redirectCount" to nextRedirectCount.coerceIn(1, 3),
+          "updatedAt" to FieldValue.serverTimestamp(),
+        )
+      ).await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.UPDATE, docPath)
       Result.failure(e)
     }
   }

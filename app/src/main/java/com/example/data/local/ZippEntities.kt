@@ -91,6 +91,11 @@ data class ShipmentEntity(
   val paymentMethod: String,
   val paymentStatus: String,
   val pickupDeadlineAt: Long? = null,
+  val lockerOpenedAtMs: Long? = null,
+  val pickupExtended: Boolean = false,
+  val redirectCount: Int = 0,
+  val sourcePartner: String = "",
+  val externalOrderId: String = "",
   val createdAt: Long = System.currentTimeMillis(),
   val updatedAt: Long = System.currentTimeMillis(),
 )

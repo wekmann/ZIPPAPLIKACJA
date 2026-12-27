@@ -15,6 +15,8 @@ interface EmailOtpClient {
   suspend fun verifyCode(email: String, code: String): Result<Unit>
   suspend fun completeRegistration(email: String, code: String, password: String): Result<Unit>
   suspend fun signInWithEmailPassword(email: String, password: String): Result<Unit>
+  suspend fun sendResetCode(email: String): Result<EmailOtpChallenge>
+  suspend fun resetPassword(email: String, code: String, newPassword: String): Result<Unit>
 }
 
 object UnavailableEmailOtpClient : EmailOtpClient {
@@ -39,4 +41,10 @@ object UnavailableEmailOtpClient : EmailOtpClient {
 
   override suspend fun signInWithEmailPassword(email: String, password: String): Result<Unit> =
     Result.failure(IllegalStateException(UNAVAILABLE_LOGIN_MESSAGE))
+
+  override suspend fun sendResetCode(email: String): Result<EmailOtpChallenge> =
+    Result.failure(IllegalStateException(UNAVAILABLE_OTP_MESSAGE))
+
+  override suspend fun resetPassword(email: String, code: String, newPassword: String): Result<Unit> =
+    Result.failure(IllegalStateException(UNAVAILABLE_OTP_MESSAGE))
 }

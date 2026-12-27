@@ -35,9 +35,13 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CloudDone
+import androidx.compose.material.icons.outlined.Contacts
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.OpenInBrowser
@@ -45,12 +49,14 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -79,11 +85,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.BuildConfig
+import com.example.data.firebase.CloudAddressEntry
 import com.example.data.firebase.GoogleAuthHelper
 import com.example.data.local.NotificationEntity
 import com.example.data.local.ShipmentEntity
 import com.example.data.local.UserEntity
 import com.example.data.model.ShipmentStatus
+import com.example.ui.components.BiometricPromptHelper
 import com.example.ui.components.ShipmentStatusBadge
 import com.example.ui.components.ZippAnimatedCounter
 import com.example.ui.components.ZippEntrance
@@ -102,6 +110,12 @@ fun AccountScreen(
   currentUser: UserEntity?,
   shipments: List<ShipmentEntity>,
   notifications: List<NotificationEntity>,
+  addressBook: List<CloudAddressEntry> = emptyList(),
+  onSaveAddressBookEntry: (CloudAddressEntry) -> Unit = {},
+  onDeleteAddressBookEntry: (String) -> Unit = {},
+  biometricLockEnabled: Boolean = false,
+  onSetBiometricLockEnabled: (Boolean) -> Unit = {},
+  onBiometricMessage: (String) -> Unit = {},
   monoLogo: Boolean = false,
   onToggleMonoLogo: (Boolean) -> Unit = {},
   themeMode: Int = 0,
@@ -148,6 +162,18 @@ fun AccountScreen(
       notifsEnabled = granted && ZippNotificationHelper.areNotificationsEnabled(context)
       if (!granted) deniedOnce = true
     }
+
+  var showAddAddressDialog by remember { mutableStateOf(false) }
+
+  if (showAddAddressDialog) {
+    AddressBookEntryDialog(
+      onDismiss = { showAddAddressDialog = false },
+      onSave = { entry ->
+        onSaveAddressBookEntry(entry)
+        showAddAddressDialog = false
+      },
+    )
+  }
 
   val unreadTotal = remember(notifications) { notifications.count { !it.isRead } }
   val recentNotifications = remember(notifications) { notifications.take(8) }
@@ -417,6 +443,137 @@ fun AccountScreen(
           }
         }
       }
+
+      item(key = "address_book") {
+        ZippEntrance(delayMs = 100) {
+          Surface(
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .widthIn(max = 760.dp)
+                .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)),
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
+            shadowElevation = 0.5.dp,
+          ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Row(
+                  modifier = Modifier.weight(1f),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                  Icon(Icons.Outlined.Contacts, contentDescription = null, tint = ZippOrange)
+                  Text(
+                    "Książka adresowa (${addressBook.size})",
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                }
+                OutlinedButton(
+                  onClick = { showAddAddressDialog = true },
+                  contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                  modifier = Modifier.height(48.dp).testTag("account_add_address_button"),
+                ) {
+                  Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                  Spacer(Modifier.width(4.dp))
+                  Text("Dodaj", maxLines = 1, softWrap = false)
+                }
+              }
+              if (addressBook.isEmpty()) {
+                Text(
+                  "Brak zapisanych adresów. Dodaj stałego nadawcę lub odbiorcę, aby szybko wybierać go podczas nadawania paczek.",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              } else {
+                addressBook.forEachIndexed { idx, entry ->
+                  Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                  ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                      Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                      ) {
+                        Surface(
+                          shape = RoundedCornerShape(999.dp),
+                          color = if (entry.entryType == "SENDER") palette.orangeBg else MaterialTheme.colorScheme.surfaceVariant,
+                        ) {
+                          Text(
+                            if (entry.entryType == "SENDER") "Nadawca" else "Odbiorca",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (entry.entryType == "SENDER") palette.orangeFg else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                          )
+                        }
+                        if (entry.isDefault) {
+                          Surface(shape = RoundedCornerShape(999.dp), color = palette.successBg) {
+                            Text(
+                              "Domyślny",
+                              style = MaterialTheme.typography.labelSmall,
+                              fontWeight = FontWeight.Bold,
+                              color = palette.successFg,
+                              modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            )
+                          }
+                        }
+                        if (entry.label.isNotBlank()) {
+                          Text(
+                            entry.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                          )
+                        }
+                      }
+                      Text(
+                        entry.name,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                      )
+                      Text(
+                        "${entry.street}, ${entry.zip} ${entry.city}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                      )
+                    }
+                    IconButton(
+                      onClick = { onDeleteAddressBookEntry(entry.entryId.ifBlank { entry.id }) },
+                      modifier = Modifier.testTag("account_delete_address_${entry.entryId.ifBlank { entry.id }}"),
+                    ) {
+                      Icon(
+                        Icons.Outlined.DeleteOutline,
+                        contentDescription = "Usuń adres",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                      )
+                    }
+                  }
+                  if (idx < addressBook.lastIndex) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
 
     item(key = "notifications") {
@@ -646,6 +803,53 @@ fun AccountScreen(
       }
     }
 
+    item(key = "biometric_security") {
+      ZippEntrance(delayMs = 162) {
+        val deviceAuthReady = remember(context) { BiometricPromptHelper.isDeviceAuthAvailable(context) }
+        Surface(
+          modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
+          shape = RoundedCornerShape(24.dp),
+          color = MaterialTheme.colorScheme.surface,
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
+          shadowElevation = 0.5.dp,
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            Icon(Icons.Outlined.Fingerprint, contentDescription = null, tint = ZippOrange)
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+              Text("Blokada biometrią i PIN", style = MaterialTheme.typography.titleMedium)
+              Text(
+                if (deviceAuthReady) "Odcisk palca, twarz lub PIN przy starcie"
+                else "Skonfiguruj blokadę ekranu w ustawieniach Androida",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+            Switch(
+              checked = biometricLockEnabled,
+              onCheckedChange = { wantEnable ->
+                if (!deviceAuthReady) {
+                  onBiometricMessage("Najpierw ustaw odcisk palca, twarz lub kod PIN w ustawieniach telefonu.")
+                  return@Switch
+                }
+                BiometricPromptHelper.authenticate(
+                  context = context,
+                  title = if (wantEnable) "Włącz blokadę Zipp" else "Wyłącz blokadę Zipp",
+                  subtitle = "Potwierdź tożsamość odciskiem palca, twarzą lub PIN-em",
+                  onSuccess = { onSetBiometricLockEnabled(wantEnable) },
+                  onError = { msg -> onBiometricMessage(msg) },
+                )
+              },
+              modifier = Modifier.testTag("account_biometric_switch"),
+            )
+          }
+        }
+      }
+    }
+
     item(key = "app_updates") {
       ZippEntrance(delayMs = 175) {
         var repoDraft by remember(activeGithubRepo) { mutableStateOf(activeGithubRepo) }
@@ -833,4 +1037,142 @@ private fun AccountStatPill(label: String, count: Int, modifier: Modifier = Modi
       )
     }
   }
+}
+
+@Composable
+private fun AddressBookEntryDialog(
+  onDismiss: () -> Unit,
+  onSave: (CloudAddressEntry) -> Unit,
+) {
+  var entryType by remember { mutableStateOf("RECIPIENT") }
+  var label by remember { mutableStateOf("") }
+  var name by remember { mutableStateOf("") }
+  var street by remember { mutableStateOf("") }
+  var zip by remember { mutableStateOf("") }
+  var city by remember { mutableStateOf("") }
+  var phone by remember { mutableStateOf("") }
+  var email by remember { mutableStateOf("") }
+  var isDefault by remember { mutableStateOf(false) }
+  var errorText by remember { mutableStateOf<String?>(null) }
+
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    shape = RoundedCornerShape(28.dp),
+    title = { Text("Nowy adres w książce") },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          FilterChip(
+            selected = entryType == "RECIPIENT",
+            onClick = { entryType = "RECIPIENT" },
+            label = { Text("Odbiorca") },
+          )
+          FilterChip(
+            selected = entryType == "SENDER",
+            onClick = { entryType = "SENDER" },
+            label = { Text("Nadawca") },
+          )
+        }
+        OutlinedTextField(
+          value = label,
+          onValueChange = { label = it },
+          label = { Text("Nazwa skrótu (opcjonalnie)") },
+          placeholder = { Text("np. Dom, Biuro, Drukarnia") },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth().testTag("address_dialog_label"),
+        )
+        OutlinedTextField(
+          value = name,
+          onValueChange = { name = it; errorText = null },
+          label = { Text("Imię i nazwisko / Firma *") },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth().testTag("address_dialog_name"),
+        )
+        OutlinedTextField(
+          value = street,
+          onValueChange = { street = it; errorText = null },
+          label = { Text("Ulica i numer *") },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth().testTag("address_dialog_street"),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          OutlinedTextField(
+            value = zip,
+            onValueChange = { zip = ZippFormatters.formatPostalInput(it); errorText = null },
+            label = { Text("Kod *") },
+            placeholder = { Text("00-000") },
+            singleLine = true,
+            modifier = Modifier.weight(0.44f).testTag("address_dialog_zip"),
+          )
+          OutlinedTextField(
+            value = city,
+            onValueChange = { city = it; errorText = null },
+            label = { Text("Miasto *") },
+            singleLine = true,
+            modifier = Modifier.weight(0.56f).testTag("address_dialog_city"),
+          )
+        }
+        OutlinedTextField(
+          value = phone,
+          onValueChange = { phone = it },
+          label = { Text("Telefon") },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth().testTag("address_dialog_phone"),
+        )
+        OutlinedTextField(
+          value = email,
+          onValueChange = { email = it },
+          label = { Text("E-mail") },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth().testTag("address_dialog_email"),
+        )
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Text("Ustaw jako domyślny", style = MaterialTheme.typography.bodyMedium)
+          Switch(checked = isDefault, onCheckedChange = { isDefault = it })
+        }
+        if (errorText != null) {
+          Text(
+            errorText.orEmpty(),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+          )
+        }
+      }
+    },
+    confirmButton = {
+      Button(
+        onClick = {
+          if (name.isBlank() || street.isBlank() || zip.length < 6 || city.isBlank()) {
+            errorText = "Uzupełnij imię i nazwisko, ulicę, kod pocztowy i miasto."
+            return@Button
+          }
+          onSave(
+            CloudAddressEntry(
+              entryType = entryType,
+              label = label.trim(),
+              name = name.trim(),
+              street = street.trim(),
+              zip = zip.trim(),
+              city = city.trim(),
+              phone = phone.trim(),
+              email = email.trim(),
+              isDefault = isDefault,
+            )
+          )
+        },
+        shape = RoundedCornerShape(999.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = ZippOrange, contentColor = Color.White),
+        modifier = Modifier.testTag("address_dialog_save"),
+      ) {
+        Text("Zapisz")
+      }
+    },
+    dismissButton = {
+      TextButton(onClick = onDismiss) { Text("Anuluj") }
+    },
+  )
 }

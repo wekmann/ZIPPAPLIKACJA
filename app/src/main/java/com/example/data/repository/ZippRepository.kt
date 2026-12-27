@@ -63,6 +63,7 @@ data class CreateShipmentInput(
   val blikCode: String,
   val cardLastFour: String,
   val pscPin: String,
+  val lockerCode: String = "",
 )
 
 class ZippRepository(
@@ -665,7 +666,9 @@ class ZippRepository(
     val jitter = ((tracking.takeLast(3).toIntOrNull() ?: 123) % 40 - 20) * 0.0012
     val now = System.currentTimeMillis()
     val reg = ZippFormatters.regionCode(input.recipientZip)
-    val dest = ZippFormatters.destinationCode(input.recipientCity, input.recipientZip)
+    val dest =
+      input.lockerCode.trim().uppercase().takeIf { it.isNotBlank() }
+        ?: ZippFormatters.destinationCode(input.recipientCity, input.recipientZip)
 
     val digitalCode =
       if (input.labelFormat == LabelFormat.DIGITAL_QR) ZippFormatters.generateDigitalCode() else ""
@@ -1092,10 +1095,13 @@ class ZippRepository(
       if (existing == null) {
         val (rLat, rLng) = ZippFormatters.cityCoordinates(cloud.recipientCity)
         val jitter = ((tracking.takeLast(3).toIntOrNull() ?: 123) % 40 - 20) * 0.0012
+        val isSenderMatch =
+          cloud.senderUid == firebaseUid ||
+            (localUser.email.isNotBlank() && cloud.senderAccountEmail.equals(localUser.email, ignoreCase = true))
         val entity =
           ShipmentEntity(
             trackingNumber = tracking,
-            ownerUserId = if (cloud.senderUid == firebaseUid) localUser.id else null,
+            ownerUserId = if (isSenderMatch) localUser.id else null,
             shipmentType = cloud.shipmentType,
             deliveryMethod = cloud.deliveryMethod,
             parcelSize = cloud.parcelSize,
@@ -1132,6 +1138,11 @@ class ZippRepository(
             paymentMethod = "EXTERNAL",
             paymentStatus = "UNKNOWN",
             pickupDeadlineAt = deadlineMs,
+            lockerOpenedAtMs = cloud.lockerOpenedAtMs,
+            pickupExtended = cloud.pickupExtended,
+            redirectCount = cloud.redirectCount,
+            sourcePartner = cloud.sourcePartner,
+            externalOrderId = cloud.externalOrderId,
             createdAt = createdAtMs,
             updatedAt = updatedAtMs,
           )
@@ -1183,13 +1194,23 @@ class ZippRepository(
       } else {
         val cloudCourier = cloud.assignedCourierName.ifBlank { null }
         val statusChanged = statusEnum.name != existing.status
-        val needsOwnerBackfill = existing.ownerUserId == null && cloud.senderUid == firebaseUid
+        val isSenderMatch =
+          cloud.senderUid == firebaseUid ||
+            (localUser.email.isNotBlank() && cloud.senderAccountEmail.equals(localUser.email, ignoreCase = true))
+        val needsOwnerBackfill = existing.ownerUserId == null && isSenderMatch
         val changed =
           statusChanged ||
             needsOwnerBackfill ||
             cloud.physicalLabelAttached != existing.physicalLabelAttached ||
             cloudCourier != existing.assignedCourierName ||
             cloud.notes != existing.notes ||
+            cloud.deliveryMethod != existing.deliveryMethod ||
+            (cloud.destinationCode.isNotBlank() && cloud.destinationCode != existing.destinationCode) ||
+            cloud.recipientStreet != existing.recipientStreet ||
+            cloud.recipientCity != existing.recipientCity ||
+            cloud.lockerOpenedAtMs != existing.lockerOpenedAtMs ||
+            cloud.pickupExtended != existing.pickupExtended ||
+            cloud.redirectCount != existing.redirectCount ||
             (cloud.currentLocationText.isNotBlank() && cloud.currentLocationText != existing.currentLocationText) ||
             (deadlineMs != null && deadlineMs != existing.pickupDeadlineAt)
         if (changed) {
@@ -1197,11 +1218,22 @@ class ZippRepository(
             existing.copy(
               ownerUserId = if (needsOwnerBackfill) localUser.id else existing.ownerUserId,
               status = statusEnum.name,
+              deliveryMethod = cloud.deliveryMethod.ifBlank { existing.deliveryMethod },
+              destinationCode = cloud.destinationCode.ifBlank { existing.destinationCode },
+              regionCode = cloud.regionCode.ifBlank { existing.regionCode },
+              recipientStreet = cloud.recipientStreet.ifBlank { existing.recipientStreet },
+              recipientZip = cloud.recipientZip.ifBlank { existing.recipientZip },
+              recipientCity = cloud.recipientCity.ifBlank { existing.recipientCity },
               currentLocationText = cloud.currentLocationText.ifBlank { existing.currentLocationText },
               physicalLabelAttached = cloud.physicalLabelAttached,
               assignedCourierName = cloudCourier,
               notes = cloud.notes,
               pickupDeadlineAt = deadlineMs,
+              lockerOpenedAtMs = cloud.lockerOpenedAtMs ?: existing.lockerOpenedAtMs,
+              pickupExtended = cloud.pickupExtended || existing.pickupExtended,
+              redirectCount = maxOf(cloud.redirectCount, existing.redirectCount),
+              sourcePartner = cloud.sourcePartner.ifBlank { existing.sourcePartner },
+              externalOrderId = cloud.externalOrderId.ifBlank { existing.externalOrderId },
               updatedAt = updatedAtMs,
             )
           db.shipmentDao().update(updated)
@@ -1234,6 +1266,86 @@ class ZippRepository(
         }
       }
     }
+  }
+
+  suspend fun recordLockerOpenLocal(trackingNumber: String, openedAtMs: Long, actor: UserEntity?) =
+    withContext(Dispatchers.IO) {
+      val existing = db.shipmentDao().findByTracking(trackingNumber) ?: return@withContext
+      val updated = existing.copy(lockerOpenedAtMs = openedAtMs, updatedAt = openedAtMs)
+      db.shipmentDao().update(updated)
+      db.statusHistoryDao().insert(
+        StatusHistoryEntity(
+          shipmentId = existing.id,
+          trackingNumber = existing.trackingNumber,
+          status = existing.status,
+          locationText = existing.currentLocationText,
+          note = "Otwarto skrytkę zdalnie z aplikacji Zipp (${ZippFormatters.formatDateTime(openedAtMs)}).",
+          actorName = actor?.fullName ?: "Odbiorca",
+          actorRole = "Odbiorca",
+          createdAt = openedAtMs,
+        )
+      )
+    }
+
+  suspend fun extendLockerDeadlineLocal(trackingNumber: String, newDeadlineAtMs: Long, actor: UserEntity?) =
+    withContext(Dispatchers.IO) {
+      val existing = db.shipmentDao().findByTracking(trackingNumber) ?: return@withContext
+      val now = System.currentTimeMillis()
+      val updated = existing.copy(pickupDeadlineAt = newDeadlineAtMs, pickupExtended = true, updatedAt = now)
+      db.shipmentDao().update(updated)
+      db.statusHistoryDao().insert(
+        StatusHistoryEntity(
+          shipmentId = existing.id,
+          trackingNumber = existing.trackingNumber,
+          status = existing.status,
+          locationText = existing.currentLocationText,
+          note = "Przedłużono czas odbioru w automacie o +24 godz. (do ${ZippFormatters.formatDateTime(newDeadlineAtMs)}).",
+          actorName = actor?.fullName ?: "Odbiorca",
+          actorRole = "Odbiorca",
+          createdAt = now,
+        )
+      )
+    }
+
+  suspend fun redirectShipmentLocal(
+    trackingNumber: String,
+    deliveryMethod: String,
+    destinationCode: String,
+    regionCode: String,
+    recipientStreet: String,
+    recipientZip: String,
+    recipientCity: String,
+    notes: String,
+    nextRedirectCount: Int,
+    actor: UserEntity?,
+  ) = withContext(Dispatchers.IO) {
+    val existing = db.shipmentDao().findByTracking(trackingNumber) ?: return@withContext
+    val now = System.currentTimeMillis()
+    val updated =
+      existing.copy(
+        deliveryMethod = deliveryMethod,
+        destinationCode = destinationCode,
+        regionCode = regionCode,
+        recipientStreet = recipientStreet,
+        recipientZip = recipientZip,
+        recipientCity = recipientCity,
+        notes = notes,
+        redirectCount = nextRedirectCount,
+        updatedAt = now,
+      )
+    db.shipmentDao().update(updated)
+    db.statusHistoryDao().insert(
+      StatusHistoryEntity(
+        shipmentId = existing.id,
+        trackingNumber = existing.trackingNumber,
+        status = existing.status,
+        locationText = existing.currentLocationText,
+        note = "Przekierowano paczkę na: $recipientStreet, $recipientZip $recipientCity ($destinationCode).",
+        actorName = actor?.fullName ?: "Użytkownik",
+        actorRole = "Użytkownik",
+        createdAt = now,
+      )
+    )
   }
 
   private suspend fun logAudit(

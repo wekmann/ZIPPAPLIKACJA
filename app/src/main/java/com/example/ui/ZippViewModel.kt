@@ -6,6 +6,9 @@ import android.content.Intent
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.BuildConfig
+import com.example.background.ZippParcelSyncJobService
+import com.example.data.firebase.CloudAddressEntry
+import com.example.data.firebase.CloudLocker
 import com.example.data.firebase.FirestoreSyncRepository
 import com.example.data.local.NotificationEntity
 import com.example.data.local.SessionPreferences
@@ -13,6 +16,7 @@ import com.example.data.local.ShipmentEntity
 import com.example.data.local.StatusHistoryEntity
 import com.example.data.local.UserEntity
 import com.example.data.local.ZippDatabase
+import com.example.data.model.DeliveryMethod
 import com.example.data.model.ShipmentStatus
 import com.example.data.model.UserRole
 import com.example.data.repository.CreateShipmentInput
@@ -24,6 +28,7 @@ import com.example.util.RemoteAppUpdate
 import com.example.util.UpdateCheckState
 import com.example.util.ZippFormatters
 import com.example.util.ZippNotificationHelper
+import com.example.widget.ZippParcelWidgetProvider
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
@@ -79,6 +84,14 @@ class ZippViewModel @JvmOverloads constructor(
   private var ensureProfileJob: Job? = null
   private var cloudSyncJob: Job? = null
   private var profileSyncJob: Job? = null
+  private var lockersSyncJob: Job? = null
+  private var addressBookSyncJob: Job? = null
+
+  private val _activeLockers = MutableStateFlow<List<CloudLocker>>(emptyList())
+  val activeLockers: StateFlow<List<CloudLocker>> = _activeLockers.asStateFlow()
+
+  private val _addressBook = MutableStateFlow<List<CloudAddressEntry>>(emptyList())
+  val addressBook: StateFlow<List<CloudAddressEntry>> = _addressBook.asStateFlow()
 
   private val _currentDest = MutableStateFlow(AppDestination.HOME)
   val currentDest: StateFlow<AppDestination> = _currentDest.asStateFlow()
@@ -138,6 +151,12 @@ class ZippViewModel @JvmOverloads constructor(
   val themeMode: StateFlow<Int> =
     prefs.themeMode.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
+  val biometricLockEnabled: StateFlow<Boolean> =
+    prefs.biometricLockEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+  val favoriteLockerCodes: StateFlow<Set<String>> =
+    prefs.favoriteLockerCodes.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+
   private val _resendTemplate = MutableStateFlow<ShipmentEntity?>(null)
   val resendTemplate: StateFlow<ShipmentEntity?> = _resendTemplate.asStateFlow()
 
@@ -159,6 +178,7 @@ class ZippViewModel @JvmOverloads constructor(
 
   init {
     ZippNotificationHelper.ensureChannel(application)
+    ZippParcelSyncJobService.schedulePeriodicSync(application)
     viewModelScope.launch {
       withContext(Dispatchers.IO) {
         repository.purgeLegacyDemoData()
@@ -167,6 +187,9 @@ class ZippViewModel @JvmOverloads constructor(
     }
     viewModelScope.launch {
       myShipments.collect { list ->
+        withContext(Dispatchers.IO) {
+          ZippParcelWidgetProvider.updateFromShipments(getApplication(), list)
+        }
         if (list.isNotEmpty()) {
           withContext(Dispatchers.Default) {
             list.take(3).forEach { s ->
@@ -363,6 +386,22 @@ class ZippViewModel @JvmOverloads constructor(
               }
             }
           }
+
+        lockersSyncJob?.cancel()
+        lockersSyncJob =
+          viewModelScope.launch {
+            cloudRepo.observeActiveLockers().collect { list ->
+              _activeLockers.value = list
+            }
+          }
+
+        addressBookSyncJob?.cancel()
+        addressBookSyncJob =
+          viewModelScope.launch {
+            cloudRepo.observeAddressBook(resolvedUser.uid).collect { entries ->
+              _addressBook.value = entries
+            }
+          }
       }
   }
 
@@ -398,8 +437,14 @@ class ZippViewModel @JvmOverloads constructor(
     profileSyncJob = null
     cloudSyncJob?.cancel()
     cloudSyncJob = null
+    lockersSyncJob?.cancel()
+    lockersSyncJob = null
+    addressBookSyncJob?.cancel()
+    addressBookSyncJob = null
     lastFirebaseUser = null
     attemptedAutoUploads.clear()
+    _activeLockers.value = emptyList()
+    _addressBook.value = emptyList()
     _isCloudSynced.value = false
     _isInitialSyncPending.value = true
     _cloudSyncError.value = null
@@ -407,6 +452,9 @@ class ZippViewModel @JvmOverloads constructor(
       repository.logout()
       _currentUser.value = null
       _currentDest.value = AppDestination.HOME
+      withContext(Dispatchers.IO) {
+        ZippParcelWidgetProvider.updateFromShipments(getApplication(), emptyList())
+      }
     }
   }
 
@@ -447,6 +495,146 @@ class ZippViewModel @JvmOverloads constructor(
 
   fun setThemeMode(mode: Int) {
     viewModelScope.launch { prefs.setThemeMode(mode) }
+  }
+
+  fun setBiometricLockEnabled(enabled: Boolean) {
+    viewModelScope.launch { prefs.setBiometricLockEnabled(enabled) }
+  }
+
+  fun toggleFavoriteLocker(code: String) {
+    viewModelScope.launch { prefs.toggleFavoriteLockerCode(code) }
+  }
+
+  fun saveAddressBookEntry(entry: CloudAddressEntry) {
+    val uid = lastFirebaseUser?.uid ?: runCatching { Firebase.auth.currentUser?.uid }.getOrNull()
+    if (uid.isNullOrBlank()) {
+      _toastMessage.value = "Wymagane połączenie z kontem Zipp."
+      return
+    }
+    viewModelScope.launch {
+      _busy.value = true
+      withContext(Dispatchers.IO) { cloudRepo.saveAddressBookEntry(uid, entry) }
+        .onSuccess { _toastMessage.value = "Zapisano wpis w książce adresowej." }
+        .onFailure { _toastMessage.value = FirestoreSyncRepository.formatFirestoreErrorPl(it) }
+      _busy.value = false
+    }
+  }
+
+  fun deleteAddressBookEntry(entryId: String) {
+    val uid = lastFirebaseUser?.uid ?: runCatching { Firebase.auth.currentUser?.uid }.getOrNull() ?: return
+    viewModelScope.launch {
+      withContext(Dispatchers.IO) { cloudRepo.deleteAddressBookEntry(uid, entryId) }
+        .onSuccess { _toastMessage.value = "Usunięto adres z książki." }
+        .onFailure { _toastMessage.value = FirestoreSyncRepository.formatFirestoreErrorPl(it) }
+    }
+  }
+
+  fun openLockerRemotely(shipment: ShipmentEntity) {
+    if (shipment.status != ShipmentStatus.DELIVERED.name) {
+      _toastMessage.value = "Skrytka jest gotowa dopiero po doręczeniu do automatu."
+      return
+    }
+    viewModelScope.launch {
+      val openedAtMs = System.currentTimeMillis()
+      withContext(Dispatchers.IO) {
+        cloudRepo.openLockerRemotely(shipment.trackingNumber, openedAtMs)
+      }
+        .onSuccess {
+          repository.recordLockerOpenLocal(shipment.trackingNumber, openedAtMs, _currentUser.value)
+          _toastMessage.value = "Skrytka otwarta zdalnie! Wyjmij paczkę i zamknij drzwiczki."
+        }
+        .onFailure { err ->
+          _toastMessage.value = FirestoreSyncRepository.formatFirestoreErrorPl(err)
+        }
+    }
+  }
+
+  fun extendLockerPickupDeadline(shipment: ShipmentEntity) {
+    if (shipment.pickupExtended) {
+      _toastMessage.value = "Czas odbioru został już wcześniej przedłużony o +24 godz."
+      return
+    }
+    val currentDeadline = shipment.pickupDeadlineAt ?: (System.currentTimeMillis() + ZippFormatters.LOCKER_PICKUP_WINDOW_MS)
+    val newDeadline = currentDeadline + 24L * 3_600_000L
+    viewModelScope.launch {
+      _busy.value = true
+      withContext(Dispatchers.IO) {
+        cloudRepo.extendLockerPickupDeadline(shipment.trackingNumber, newDeadline)
+      }
+        .onSuccess {
+          repository.extendLockerDeadlineLocal(shipment.trackingNumber, newDeadline, _currentUser.value)
+          _toastMessage.value = "Przedłużono odbiór o +24 godz. (do ${ZippFormatters.formatDateTime(newDeadline)})."
+        }
+        .onFailure { err ->
+          _toastMessage.value = FirestoreSyncRepository.formatFirestoreErrorPl(err)
+        }
+      _busy.value = false
+    }
+  }
+
+  fun redirectShipment(
+    shipment: ShipmentEntity,
+    deliveryMethod: DeliveryMethod,
+    destinationCode: String,
+    recipientStreet: String,
+    recipientZip: String,
+    recipientCity: String,
+    notes: String,
+  ) {
+    if (shipment.redirectCount >= 3) {
+      _toastMessage.value = "Osiągnięto maksymalny limit 3 przekierowań dla tej paczki."
+      return
+    }
+    val blocked = setOf(
+      ShipmentStatus.OUT_FOR_DELIVERY.name,
+      ShipmentStatus.DELIVERED.name,
+      ShipmentStatus.RETURNED_TO_SENDER.name,
+    )
+    if (shipment.status in blocked) {
+      _toastMessage.value = "Nie można przekierować paczki w doręczeniu ani już doręczonej."
+      return
+    }
+    val nextCount = shipment.redirectCount + 1
+    val regCode = ZippFormatters.regionCode(recipientZip)
+    val finalDestCode =
+      destinationCode.trim().uppercase().ifBlank {
+        ZippFormatters.destinationCode(recipientCity, recipientZip)
+      }
+    viewModelScope.launch {
+      _busy.value = true
+      withContext(Dispatchers.IO) {
+        cloudRepo.redirectShipment(
+          trackingNumber = shipment.trackingNumber,
+          deliveryMethod = deliveryMethod.name,
+          destinationCode = finalDestCode,
+          regionCode = regCode,
+          recipientStreet = recipientStreet.trim(),
+          recipientZip = recipientZip.trim(),
+          recipientCity = recipientCity.trim(),
+          notes = notes.trim(),
+          nextRedirectCount = nextCount,
+        )
+      }
+        .onSuccess {
+          repository.redirectShipmentLocal(
+            trackingNumber = shipment.trackingNumber,
+            deliveryMethod = deliveryMethod.name,
+            destinationCode = finalDestCode,
+            regionCode = regCode,
+            recipientStreet = recipientStreet.trim(),
+            recipientZip = recipientZip.trim(),
+            recipientCity = recipientCity.trim(),
+            notes = notes.trim(),
+            nextRedirectCount = nextCount,
+            actor = _currentUser.value,
+          )
+          _toastMessage.value = "Przekierowano paczkę (${nextCount}/3)."
+        }
+        .onFailure { err ->
+          _toastMessage.value = FirestoreSyncRepository.formatFirestoreErrorPl(err)
+        }
+      _busy.value = false
+    }
   }
 
   fun startResend(shipment: ShipmentEntity) {
