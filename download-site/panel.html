@@ -8,6 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Roboto+Mono:wght@500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <style>
     :root {
       --bg: #F6F4EF;
@@ -323,6 +325,127 @@
       white-space: pre;
     }
 
+    .map-shell {
+      position: relative;
+      width: 100%;
+      border-radius: 18px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+    }
+    #lockers-map {
+      width: 100%;
+      height: 440px;
+      z-index: 1;
+    }
+    html[data-theme="dark"] #lockers-map .leaflet-tile-pane {
+      filter: invert(96%) hue-rotate(180deg) brightness(92%) contrast(90%);
+    }
+    .zipp-pin-wrap {
+      background: transparent;
+      border: none;
+    }
+    .zipp-pin {
+      width: 34px;
+      height: 34px;
+      border-radius: 50% 50% 50% 4px;
+      transform: rotate(-45deg);
+      background: linear-gradient(135deg, #FF7038 0%, #E04810 100%);
+      border: 2.5px solid #FFFFFF;
+      box-shadow: 0 6px 18px rgba(255, 91, 31, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.16s ease, box-shadow 0.16s ease;
+    }
+    .zipp-pin:hover {
+      transform: rotate(-45deg) scale(1.12);
+      box-shadow: 0 8px 22px rgba(255, 91, 31, 0.65);
+    }
+    .zipp-pin span {
+      transform: rotate(45deg);
+      color: #FFFFFF;
+      font-weight: 800;
+      font-size: 12px;
+      letter-spacing: -0.04em;
+      font-family: "Space Grotesk", sans-serif;
+    }
+    .zipp-pin-off {
+      background: linear-gradient(135deg, #64748B 0%, #334155 100%);
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.35);
+    }
+    .zipp-pin-draft {
+      background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%);
+      box-shadow: 0 0 0 6px rgba(37, 99, 235, 0.25), 0 6px 18px rgba(37, 99, 235, 0.5);
+    }
+    .leaflet-popup-content-wrapper {
+      background: var(--surface) !important;
+      color: var(--text) !important;
+      border: 1px solid var(--border);
+      border-radius: 16px !important;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.22) !important;
+    }
+    .leaflet-popup-tip {
+      background: var(--surface) !important;
+    }
+    .lk-popup {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 215px;
+      font-family: "Space Grotesk", sans-serif;
+      color: var(--text);
+    }
+    .lk-popup-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .lk-popup-actions {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 4px;
+    }
+    .lk-popup-actions .btn {
+      min-height: 34px;
+      padding: 6px 10px;
+      font-size: 12px;
+      border-radius: 9px;
+    }
+    .api-cap-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 10px;
+    }
+    .api-cap-item {
+      border: 1px solid var(--border);
+      background: var(--bg);
+      border-radius: 14px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .check-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      font-size: 13.5px;
+      cursor: pointer;
+    }
+    .check-row input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--orange);
+      cursor: pointer;
+    }
+
     .toast {
       position: fixed;
       bottom: 20px;
@@ -467,19 +590,34 @@
       <!-- TAB: AUTOMATY PACZKOWE (ADMIN) -->
       <div id="tab-panel-lockers" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
         <div class="card">
-          <h3>Dodaj lub edytuj Automat Zipp (Paczkomat)</h3>
-          <p class="muted">
-            Automaty dodane tutaj pojawią się od razu w aplikacji Zipp przy nadaniu paczki oraz przekierowaniu w trasie.
-          </p>
-          <div class="grid-cards" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));">
+          <div class="row" style="justify-content:space-between;">
+            <div>
+              <h3>Mapa automatów paczkowych Zipp (OpenStreetMap · Polska)</h3>
+              <p class="muted">
+                Kliknij dowolne miejsce na mapie Polski, aby wybrać dokładną lokalizację nowego automatu, albo kliknij pomarańczowy znacznik, aby zobaczyć szczegóły i edytować punkt.
+              </p>
+            </div>
+            <div class="row">
+              <span class="pill pill-info" id="lockers-map-count">0 punktów na mapie</span>
+              <button type="button" class="btn" id="btn-map-fit-pl">Pokaż całą Polskę</button>
+            </div>
+          </div>
+          <div class="map-shell">
+            <div id="lockers-map" aria-label="Mapa automatów paczkowych Zipp w Polsce"></div>
+          </div>
+          <div class="grid-cards" style="grid-template-columns:repeat(auto-fit,minmax(195px,1fr));">
             <input type="text" class="input" id="lk-code" placeholder="Kod (np. KRK-01)" />
             <input type="text" class="input" id="lk-name" placeholder="Nazwa punktu (np. Rynek Główny)" />
             <input type="text" class="input" id="lk-city" placeholder="Miasto (np. Kraków)" />
             <input type="text" class="input" id="lk-zip" placeholder="Kod pocztowy (np. 31-042)" />
             <input type="text" class="input" id="lk-street" placeholder="Ulica i nr (np. ul. Floriańska 12)" />
+            <input type="number" step="0.000001" class="input mono" id="lk-lat" placeholder="Szer. geog. (np. 50.0631)" />
+            <input type="number" step="0.000001" class="input mono" id="lk-lng" placeholder="Dł. geog. (np. 19.9395)" />
           </div>
           <div class="row">
             <button type="button" class="btn btn-primary" id="btn-locker-save">Zapisz automat w bazie</button>
+            <button type="button" class="btn" id="btn-locker-geocode">Znajdź na mapie po adresie</button>
+            <button type="button" class="btn" id="btn-locker-clear">Wyczyść formularz</button>
             <button type="button" class="btn" id="btn-locker-seed">Dodaj 5 startowych automatów (PL)</button>
           </div>
         </div>
@@ -488,6 +626,60 @@
 
       <!-- TAB: API I PARTNERZY (ADMIN) -->
       <div id="tab-panel-api" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="card">
+          <div class="row" style="justify-content:space-between;">
+            <div>
+              <h3>Co można zrobić i wyświetlić dzięki kluczowi API?</h3>
+              <p class="muted">
+                Wszystkie wywołania wymagają nagłówka <code class="mono">Authorization: Bearer zipp_live_...</code> (lub <code class="mono">X-API-Key</code>). Klucz jest przypisany wyłącznie do jednego konta partnera.
+              </p>
+            </div>
+            <span class="pill pill-ok">CORS włączony · JSON</span>
+          </div>
+          <div class="api-cap-grid">
+            <div class="api-cap-item">
+              <div class="row" style="justify-content:space-between;">
+                <span class="pill">POST</span>
+                <code class="mono" style="font-size:11.5px;">/api/partner-shipments</code>
+              </div>
+              <strong>Automatyczne tworzenie paczki</strong>
+              <span class="muted">Po kliknięciu „Zamów wydruk” tworzy przesyłkę na koncie e-mail drukarni (kurier lub automat po <code class="mono">lockerCode</code>). Zwraca <code class="mono">trackingNumber</code>, <code class="mono">destinationCode</code>, <code class="mono">digitalCode</code>, cenę i status.</span>
+            </div>
+            <div class="api-cap-item">
+              <div class="row" style="justify-content:space-between;">
+                <span class="pill pill-info">GET</span>
+                <code class="mono" style="font-size:11.5px;">/api/partner-shipments</code>
+              </div>
+              <strong>Lista wszystkich paczek partnera</strong>
+              <span class="muted">Pozwala wyświetlić w panelu drukarni listę wysłanych paczek (maks. 100 najnowszych), z filtrami <code class="mono">?status=</code> i <code class="mono">?externalOrderId=</code> (nie widzi paczek innych firm).</span>
+            </div>
+            <div class="api-cap-item">
+              <div class="row" style="justify-content:space-between;">
+                <span class="pill pill-info">GET</span>
+                <code class="mono" style="font-size:11.5px;">/api/partner-shipments?tracking=…</code>
+              </div>
+              <strong>Podgląd i śledzenie jednej paczki</strong>
+              <span class="muted">Zwraca pełny status, aktualną lokalizację, odbiorcę, metodę dostawy, <code class="mono">externalOrderId</code>, kwotę, <code class="mono">redirectCount</code>, termin odbioru w automacie i datę otwarcia skrytki.</span>
+            </div>
+            <div class="api-cap-item">
+              <div class="row" style="justify-content:space-between;">
+                <span class="pill pill-ok">GET</span>
+                <code class="mono" style="font-size:11.5px;">/api/partner-lockers</code>
+              </div>
+              <strong>Lista automatów na mapę OpenStreetMap</strong>
+              <span class="muted">Zwraca wszystkie aktywne automaty Zipp (<code class="mono">code</code>, <code class="mono">name</code>, <code class="mono">city</code>, <code class="mono">zip</code>, <code class="mono">street</code>, <code class="mono">lat</code>, <code class="mono">lng</code>). Obsługuje filtry <code class="mono">?city=</code>, <code class="mono">?zip=</code>, <code class="mono">?q=</code> i <code class="mono">?code=</code>.</span>
+            </div>
+            <div class="api-cap-item">
+              <div class="row" style="justify-content:space-between;">
+                <span class="pill pill-warn">POST / PATCH / DELETE</span>
+                <code class="mono" style="font-size:11.5px;">/api/partner-lockers</code>
+              </div>
+              <strong>Zarządzanie automatami przez API</strong>
+              <span class="muted">Opcjonalne uprawnienie (checkbox poniżej): partner może dodawać nowe automaty na mapie Polski, zmieniać ich adres/współrzędne, wyłączać lub usuwać punkty. Domyślnie wyłączone.</span>
+            </div>
+          </div>
+        </div>
+
         <div class="card">
           <div class="row" style="justify-content:space-between;">
             <div>
@@ -507,6 +699,10 @@
             <input type="text" class="input" id="api-sender-city" placeholder="Miasto nadania (np. Kraków)" />
             <input type="text" class="input" id="api-sender-phone" placeholder="Telefon kontaktowy" />
           </div>
+          <label class="check-row" for="api-can-manage-lockers">
+            <input type="checkbox" id="api-can-manage-lockers" />
+            <span><strong>Pozwól temu kluczowi zarządzać automatami paczkowymi</strong> (dodawanie, edycja współrzędnych na mapie i usuwanie przez <code class="mono">/api/partner-lockers</code>)</span>
+          </label>
           <div class="row">
             <button type="button" class="btn btn-primary" id="btn-api-create-key">Wygeneruj nowy klucz API</button>
             <button type="button" class="btn" id="btn-api-refresh-keys">Odśwież listę kluczy</button>
@@ -525,15 +721,15 @@
         <div class="card">
           <div class="row" style="justify-content:space-between;">
             <div>
-              <h3>Tutorial integracji dla strony drukarni (krok po kroku)</h3>
-              <p class="muted">Gotowy kod do wklejenia w obsługę przycisku <strong>„Zamów wydruk”</strong>, dopasowany do formularza (imię, firma, e-mail, telefon, ulica, kod, miasto, uwagi dla kuriera).</p>
+              <h3>Tutorial integracji (paczki, statusy i mapa automatów OSM)</h3>
+              <p class="muted">Gotowy kod do wklejenia w obsługę przycisku <strong>„Zamów wydruk”</strong>, podglądu listy paczek oraz mapy automatów Zipp (OpenStreetMap + Leaflet).</p>
             </div>
             <button type="button" class="btn btn-primary" id="btn-copy-tutorial-code">Kopiuj gotowy kod</button>
           </div>
           <div class="alert">
-            <strong>Krok 1:</strong> Wpisz powyższe dane drukarni i kliknij <em>Wygeneruj nowy klucz API</em>.<br />
-            <strong>Krok 2:</strong> W panelu serwera/hostingu strony drukarni (np. Vercel → Environment Variables) zapisz zmienną <code class="mono">ZIPP_API_KEY</code> z wygenerowanym kluczem.<br />
-            <strong>Krok 3:</strong> Po zapisaniu zamówienia w formularzu drukarni wywołaj poniższy kod z backendu (Node.js / PHP), a paczka natychmiast pojawi się w Zipp na koncie e-mail drukarni.
+            <strong>Krok 1:</strong> Wpisz powyższe dane drukarni (opcjonalnie zaznacz zarządzanie automatami) i kliknij <em>Wygeneruj nowy klucz API</em>.<br />
+            <strong>Krok 2:</strong> W panelu serwera/hostingu strony drukarni (np. Vercel → Environment Variables) zapisz zmienną <code class="mono">ZIPP_API_KEY</code>.<br />
+            <strong>Krok 3:</strong> Wybierz gotowy przykład poniżej (tworzenie paczek, lista/statusy, mapa OpenStreetMap automatów lub dodawanie automatów przez API).
           </div>
           <div class="tabs" id="tutorial-lang-tabs"></div>
           <pre class="code-box" id="tutorial-code-box"></pre>
@@ -1215,12 +1411,218 @@
       return String(raw || "").trim().toUpperCase().replace(/\s+/g, "-").replace(/[^A-Z0-9_-]/g, "").slice(0, 32);
     }
 
+    let lockersMap = null;
+    let lockersLayerGroup = null;
+    let draftMarker = null;
+
+    function clearLockerForm() {
+      ["lk-code", "lk-name", "lk-city", "lk-zip", "lk-street", "lk-lat", "lk-lng"].forEach((id) => {
+        const el = $(id);
+        if (el) el.value = "";
+      });
+      if (draftMarker && lockersMap) {
+        lockersMap.removeLayer(draftMarker);
+        draftMarker = null;
+      }
+    }
+
+    function fillLockerForm(lk, flyTo) {
+      $("lk-code").value = lk.code || lk.id || "";
+      $("lk-name").value = lk.name || "";
+      $("lk-city").value = lk.city || "";
+      $("lk-zip").value = lk.zip || "";
+      $("lk-street").value = lk.street || "";
+      if (Number.isFinite(Number(lk.lat)) && Number.isFinite(Number(lk.lng))) {
+        $("lk-lat").value = Number(lk.lat).toFixed(6);
+        $("lk-lng").value = Number(lk.lng).toFixed(6);
+        if (flyTo && lockersMap) {
+          lockersMap.flyTo([Number(lk.lat), Number(lk.lng)], 15, { duration: 0.7 });
+        }
+      }
+      if (draftMarker && lockersMap) {
+        lockersMap.removeLayer(draftMarker);
+        draftMarker = null;
+      }
+    }
+
+    function createPinIcon(label, variantClass) {
+      const wrap = document.createElement("div");
+      wrap.className = "zipp-pin" + (variantClass ? " " + variantClass : "");
+      const span = document.createElement("span");
+      span.textContent = label || "Z";
+      wrap.appendChild(span);
+      return window.L.divIcon({
+        className: "zipp-pin-wrap",
+        html: wrap.outerHTML,
+        iconSize: [34, 34],
+        iconAnchor: [17, 34],
+        popupAnchor: [0, -30],
+      });
+    }
+
+    function buildLockerPopupNode(lk) {
+      const isActive = lk.active !== false;
+      const box = mkEl("div", "lk-popup");
+
+      const head = mkEl("div", "lk-popup-head");
+      head.appendChild(mkEl("strong", "mono", lk.code || lk.id));
+      head.appendChild(mkEl("span", "pill " + (isActive ? "pill-ok" : "pill-danger"), isActive ? "Aktywny" : "Wyłączony"));
+      box.appendChild(head);
+
+      box.appendChild(mkEl("div", "", lk.name || "Automat Zipp"));
+      box.appendChild(mkEl("div", "muted", [lk.street, [lk.zip, lk.city].filter(Boolean).join(" ")].filter(Boolean).join(", ")));
+      box.appendChild(mkEl("div", "mono muted", Number(lk.lat || 0).toFixed(5) + ", " + Number(lk.lng || 0).toFixed(5)));
+
+      const actions = mkEl("div", "lk-popup-actions");
+      const editBtn = mkEl("button", "btn btn-primary", "Edytuj");
+      editBtn.type = "button";
+      editBtn.addEventListener("click", () => {
+        fillLockerForm(lk, false);
+        $("lk-name").focus();
+        showToast("Wczytano automat " + (lk.code || lk.id) + " do formularza.");
+      });
+      const toggleBtn = mkEl("button", "btn", isActive ? "Wyłącz" : "Aktywuj");
+      toggleBtn.type = "button";
+      toggleBtn.addEventListener("click", async () => {
+        try {
+          await updateDoc(doc(db, "lockers", lk.code || lk.id), { active: !isActive, updatedAt: serverTimestamp() });
+          showToast((!isActive ? "Aktywowano " : "Wyłączono ") + (lk.code || lk.id));
+        } catch (err) {
+          showToast("Błąd: " + err.message);
+        }
+      });
+      const delBtn = mkEl("button", "btn btn-danger", "Usuń");
+      delBtn.type = "button";
+      delBtn.addEventListener("click", async () => {
+        if (!window.confirm("Usunąć automat " + (lk.code || lk.id) + "?")) return;
+        try {
+          await deleteDoc(doc(db, "lockers", lk.code || lk.id));
+          showToast("Usunięto automat " + (lk.code || lk.id));
+        } catch (err) {
+          showToast("Błąd usuwania: " + err.message);
+        }
+      });
+      actions.appendChild(editBtn);
+      actions.appendChild(toggleBtn);
+      actions.appendChild(delBtn);
+      box.appendChild(actions);
+      return box;
+    }
+
+    function placeDraftPin(lat, lng, autoReverse) {
+      if (!lockersMap || !window.L) return;
+      const latF = Math.round(lat * 1_000_000) / 1_000_000;
+      const lngF = Math.round(lng * 1_000_000) / 1_000_000;
+      $("lk-lat").value = latF.toFixed(6);
+      $("lk-lng").value = lngF.toFixed(6);
+      if (draftMarker) {
+        draftMarker.setLatLng([latF, lngF]);
+      } else {
+        draftMarker = window.L.marker([latF, lngF], {
+          icon: createPinIcon("+", "zipp-pin-draft"),
+          draggable: true,
+        }).addTo(lockersMap);
+        draftMarker.on("dragend", () => {
+          const p = draftMarker.getLatLng();
+          placeDraftPin(p.lat, p.lng, true);
+        });
+      }
+      const draftPopup = mkEl("div", "lk-popup");
+      draftPopup.appendChild(mkEl("strong", "", "Nowa lokalizacja automatu"));
+      draftPopup.appendChild(mkEl("div", "mono muted", latF.toFixed(5) + ", " + lngF.toFixed(5)));
+      draftPopup.appendChild(mkEl("div", "muted", "Uzupełnij kod i nazwę w formularzu poniżej i kliknij „Zapisz automat w bazie”."));
+      draftMarker.bindPopup(draftPopup).openPopup();
+
+      if (autoReverse) {
+        fetch("https://nominatim.openstreetmap.org/reverse?format=jsonv2&accept-language=pl&lat=" + encodeURIComponent(latF) + "&lon=" + encodeURIComponent(lngF))
+          .then((r) => (r.ok ? r.json() : null))
+          .then((geo) => {
+            if (!geo || !geo.address) return;
+            const a = geo.address;
+            const city = a.city || a.town || a.village || a.municipality || "";
+            const road = [a.road || a.pedestrian || a.suburb || "", a.house_number || ""].filter(Boolean).join(" ").trim();
+            const zip = a.postcode || "";
+            if (city && !$("lk-city").value.trim()) $("lk-city").value = city;
+            if (road && !$("lk-street").value.trim()) $("lk-street").value = road;
+            if (zip && !$("lk-zip").value.trim()) $("lk-zip").value = zip;
+            if (city && !$("lk-code").value.trim()) {
+              const prefix = city.toUpperCase()
+                .replace(/Ą/g, "A").replace(/Ć/g, "C").replace(/Ę/g, "E").replace(/Ł/g, "L")
+                .replace(/Ń/g, "N").replace(/Ó/g, "O").replace(/Ś/g, "S").replace(/[ŹŻ]/g, "Z")
+                .replace(/[^A-Z]/g, "").slice(0, 3).padEnd(3, "X");
+              const num = String(lockers.filter((x) => String(x.code || "").startsWith(prefix)).length + 1).padStart(2, "0");
+              $("lk-code").value = prefix + "-" + num;
+            }
+            if (!$("lk-name").value.trim() && (road || city)) {
+              $("lk-name").value = "Automat Zipp " + (road || city);
+            }
+          })
+          .catch(() => {});
+      }
+    }
+
+    function ensureLockersMap() {
+      const container = $("lockers-map");
+      if (!container) return;
+      if (activeTab !== "lockers") {
+        const countEl = $("lockers-map-count");
+        if (countEl) countEl.textContent = lockers.length + " punktów na mapie";
+        return;
+      }
+      if (!window.L) {
+        clearEl(container);
+        const fallback = mkEl("div", "muted", "Nie udało się załadować biblioteki mapy OpenStreetMap (Leaflet). Sprawdź połączenie internetowe.");
+        fallback.style.padding = "20px";
+        container.appendChild(fallback);
+        return;
+      }
+      if (!lockersMap) {
+        lockersMap = window.L.map(container, {
+          center: [52.0693, 19.4803],
+          zoom: 6,
+          minZoom: 5,
+          maxZoom: 19,
+        });
+        window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          attribution: "&copy; OpenStreetMap",
+          maxZoom: 19,
+        }).addTo(lockersMap);
+        lockersLayerGroup = window.L.layerGroup().addTo(lockersMap);
+        lockersMap.on("click", (e) => {
+          placeDraftPin(e.latlng.lat, e.latlng.lng, true);
+        });
+      }
+      syncLockersMap();
+      setTimeout(() => {
+        if (lockersMap) lockersMap.invalidateSize();
+      }, 120);
+    }
+
+    function syncLockersMap() {
+      const countEl = $("lockers-map-count");
+      if (countEl) countEl.textContent = lockers.length + " punktów na mapie";
+      if (!lockersMap || !lockersLayerGroup || !window.L) return;
+      lockersLayerGroup.clearLayers();
+      lockers.forEach((lk) => {
+        const lat = Number(lk.lat);
+        const lng = Number(lk.lng);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+        const isActive = lk.active !== false;
+        const marker = window.L.marker([lat, lng], {
+          icon: createPinIcon("Z", isActive ? "" : "zipp-pin-off"),
+        });
+        marker.bindPopup(buildLockerPopupNode(lk));
+        lockersLayerGroup.addLayer(marker);
+      });
+    }
+
     function renderLockersList() {
+      ensureLockersMap();
       const listEl = $("lockers-list");
       if (!listEl) return;
       clearEl(listEl);
       if (!lockers.length) {
-        listEl.appendChild(mkEl("div", "card muted", "Brak automatów paczkowych w bazie. Dodaj powyżej lub kliknij „Dodaj 5 startowych automatów”."));
+        listEl.appendChild(mkEl("div", "card muted", "Brak automatów paczkowych w bazie. Kliknij na mapie Polski powyżej albo kliknij „Dodaj 5 startowych automatów”."));
         return;
       }
       lockers.forEach((lk) => {
@@ -1233,16 +1635,24 @@
         card.appendChild(top);
         card.appendChild(mkEl("div", "", lk.name || "-"));
         card.appendChild(mkEl("div", "muted", [lk.street, [lk.zip, lk.city].filter(Boolean).join(" ")].filter(Boolean).join(", ")));
+        if (Number.isFinite(Number(lk.lat)) && Number.isFinite(Number(lk.lng))) {
+          card.appendChild(mkEl("div", "mono muted", Number(lk.lat).toFixed(5) + ", " + Number(lk.lng).toFixed(5)));
+        }
 
         const actions = mkEl("div", "row");
+        const mapBtn = mkEl("button", "btn", "Pokaż na mapie");
+        mapBtn.type = "button";
+        mapBtn.addEventListener("click", () => {
+          ensureLockersMap();
+          if (lockersMap && Number.isFinite(Number(lk.lat)) && Number.isFinite(Number(lk.lng))) {
+            lockersMap.flyTo([Number(lk.lat), Number(lk.lng)], 15, { duration: 0.7 });
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }
+        });
         const editBtn = mkEl("button", "btn", "Edytuj");
         editBtn.type = "button";
         editBtn.addEventListener("click", () => {
-          $("lk-code").value = lk.code || lk.id;
-          $("lk-name").value = lk.name || "";
-          $("lk-city").value = lk.city || "";
-          $("lk-zip").value = lk.zip || "";
-          $("lk-street").value = lk.street || "";
+          fillLockerForm(lk, true);
           window.scrollTo({ top: 0, behavior: "smooth" });
         });
         const toggleBtn = mkEl("button", "btn", isActive ? "Wyłącz" : "Aktywuj");
@@ -1266,6 +1676,7 @@
             showToast("Błąd usuwania: " + err.message);
           }
         });
+        actions.appendChild(mapBtn);
         actions.appendChild(editBtn);
         actions.appendChild(toggleBtn);
         actions.appendChild(delBtn);
@@ -1273,6 +1684,40 @@
         listEl.appendChild(card);
       });
     }
+
+    $("btn-map-fit-pl").addEventListener("click", () => {
+      ensureLockersMap();
+      if (!lockersMap) return;
+      lockersMap.flyTo([52.0693, 19.4803], 6, { duration: 0.6 });
+    });
+
+    $("btn-locker-clear").addEventListener("click", clearLockerForm);
+
+    $("btn-locker-geocode").addEventListener("click", async () => {
+      const q = [$("lk-street").value, $("lk-zip").value, $("lk-city").value, "Polska"].map((s) => String(s || "").trim()).filter(Boolean).join(", ");
+      if (q.length < 8) {
+        showToast("Wpisz najpierw miasto (oraz ulicę) i spróbuj ponownie.");
+        return;
+      }
+      try {
+        const resp = await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=pl&q=" + encodeURIComponent(q));
+        const rows = resp.ok ? await resp.json() : [];
+        if (!Array.isArray(rows) || !rows.length) {
+          showToast("Nie znaleziono adresu na mapie OpenStreetMap — kliknij ręcznie na mapie.");
+          return;
+        }
+        const lat = Number(rows[0].lat);
+        const lng = Number(rows[0].lon);
+        ensureLockersMap();
+        if (lockersMap) {
+          lockersMap.flyTo([lat, lng], 16, { duration: 0.7 });
+          placeDraftPin(lat, lng, false);
+          showToast("Zaznaczono lokalizację na mapie Polski.");
+        }
+      } catch {
+        showToast("Błąd geokodowania — kliknij lokalizację bezpośrednio na mapie.");
+      }
+    });
 
     $("btn-locker-save").addEventListener("click", async () => {
       if (!hasAdminAccess()) return;
@@ -1285,7 +1730,11 @@
         showToast("Uzupełnij kod, nazwę, miasto oraz ulicę automatu.");
         return;
       }
-      const [lat, lng] = cityCoordsPl(city);
+      const rawLat = parseFloat($("lk-lat").value);
+      const rawLng = parseFloat($("lk-lng").value);
+      const [fallbackLat, fallbackLng] = cityCoordsPl(city);
+      const lat = Number.isFinite(rawLat) && rawLat >= -90 && rawLat <= 90 ? Math.round(rawLat * 1_000_000) / 1_000_000 : fallbackLat;
+      const lng = Number.isFinite(rawLng) && rawLng >= -180 && rawLng <= 180 ? Math.round(rawLng * 1_000_000) / 1_000_000 : fallbackLng;
       try {
         await setDoc(doc(db, "lockers", code), {
           code,
@@ -1298,8 +1747,9 @@
           active: true,
           updatedAt: serverTimestamp(),
         });
-        ["lk-code", "lk-name", "lk-city", "lk-zip", "lk-street"].forEach((id) => { $(id).value = ""; });
-        showToast("Zapisano automat " + code);
+        clearLockerForm();
+        if (lockersMap) lockersMap.flyTo([lat, lng], 13, { duration: 0.6 });
+        showToast("Zapisano automat " + code + " na mapie!");
       } catch (err) {
         showToast("Błąd zapisu automatu: " + err.message);
       }
@@ -1322,7 +1772,7 @@
             updatedAt: serverTimestamp(),
           });
         }
-        showToast("Dodano 5 startowych automatów Zipp.");
+        showToast("Dodano 5 startowych automatów Zipp na mapie Polski.");
       } catch (err) {
         showToast("Błąd dodawania automatów: " + err.message);
       }
@@ -1375,7 +1825,25 @@
         card.appendChild(mkEl("div", "mono muted", k.keyPrefix));
         card.appendChild(mkEl("div", "muted", "Konto Zipp: " + k.partnerEmail + " · Utworzono paczek: " + (k.shipmentsCreatedCount || 0)));
         card.appendChild(mkEl("div", "muted", "Nadawca: " + [k.senderName, k.senderStreet, k.senderZip, k.senderCity].filter(Boolean).join(", ")));
+
+        const perms = mkEl("div", "row");
+        perms.appendChild(mkEl("span", "pill pill-ok", "Paczki: odczyt + tworzenie"));
+        perms.appendChild(mkEl("span", "pill pill-info", "Automaty: podgląd na mapie"));
+        perms.appendChild(mkEl("span", "pill " + (k.canManageLockers ? "pill-warn" : ""), k.canManageLockers ? "Automaty: edycja/dodawanie WŁ." : "Automaty: tylko odczyt"));
+        card.appendChild(perms);
+
         const actions = mkEl("div", "row");
+        const lockerPermBtn = mkEl("button", "btn", k.canManageLockers ? "Zabierz edycję automatów" : "Pozwól zarządzać automatami");
+        lockerPermBtn.type = "button";
+        lockerPermBtn.addEventListener("click", async () => {
+          try {
+            await callPartnerKeysApi({ action: "toggle_lockers_permission", keyId: k.id, canManageLockers: !k.canManageLockers });
+            await loadPartnerKeys();
+            showToast(k.canManageLockers ? "Wyłączono edycję automatów dla tego klucza." : "Włączono zarządzanie automatami dla tego klucza.");
+          } catch (err) {
+            showToast(err.message);
+          }
+        });
         const toggleBtn = mkEl("button", "btn", k.active ? "Wyłącz klucz" : "Aktywuj klucz");
         toggleBtn.type = "button";
         toggleBtn.addEventListener("click", async () => {
@@ -1399,6 +1867,7 @@
             showToast(err.message);
           }
         });
+        actions.appendChild(lockerPermBtn);
         actions.appendChild(toggleBtn);
         actions.appendChild(delBtn);
         card.appendChild(actions);
@@ -1407,17 +1876,18 @@
     }
 
     function getTutorialSnippet(lang) {
-      const apiUrl = "https://zippaplikacja.vercel.app/api/partner-shipments";
+      const shipUrl = "https://zippaplikacja.vercel.app/api/partner-shipments";
+      const lockerUrl = "https://zippaplikacja.vercel.app/api/partner-lockers";
       const keyPlaceholder = lastGeneratedRawKey ? lastGeneratedRawKey : "TWÓJ_KLUCZ_ZIPP_LIVE";
       if (lang === "node") {
         return [
           "// Backend strony drukarni (np. Vercel /api/zamowienie.js lub Express)",
-          "// W ustawieniach serwera ustaw zmienną środowiskową: ZIPP_API_KEY=" + (lastGeneratedRawKey ? keyPlaceholder : "zipp_live_..."),
+          "// W zmiennych środowiskowych serwera ustaw: ZIPP_API_KEY=" + (lastGeneratedRawKey ? keyPlaceholder : "zipp_live_..."),
           "",
+          "// 1) Utwórz przesyłkę po kliknięciu 'Zamów wydruk'",
           "export async function wyslijPaczkeDoZipp(zamowienie) {",
           "  if (zamowienie.dostawa !== 'zipp') return null;",
-          "",
-          "  const resp = await fetch('" + apiUrl + "', {",
+          "  const resp = await fetch('" + shipUrl + "', {",
           "    method: 'POST',",
           "    headers: {",
           "      'Content-Type': 'application/json',",
@@ -1428,20 +1898,107 @@
           "      recipientCompany: zamowienie.firma || '',   // opcjonalnie",
           "      recipientEmail: zamowienie.email,           // e-mail klienta",
           "      recipientPhone: zamowienie.telefon,         // np. '787812680'",
-          "      recipientStreet: zamowienie.ulica,          // np. 'ul. Przyjazna 8'",
-          "      recipientZip: zamowienie.kodPocztowy,       // np. '32-010'",
-          "      recipientCity: zamowienie.miasto,           // np. 'Karniów'",
-          "      notes: zamowienie.uwagiDlaKuriera || '',    // Uwagi dla kuriera Zipp",
-          "      externalOrderId: String(zamowienie.id),     // nr zamówienia z drukarni",
-          "      deliveryMethod: 'COURIER_STANDARD',         // Zipp 48h kurier",
+          "      recipientStreet: zamowienie.ulica,          // opcjonalnie jeśli podajesz lockerCode",
+          "      recipientZip: zamowienie.kodPocztowy,",
+          "      recipientCity: zamowienie.miasto,",
+          "      lockerCode: zamowienie.kodAutomatu || '',   // np. 'KRK-01' z mapy OSM",
+          "      notes: zamowienie.uwagiDlaKuriera || '',",
+          "      externalOrderId: String(zamowienie.id),",
+          "      deliveryMethod: zamowienie.kodAutomatu ? 'LOCKER_STANDARD' : 'COURIER_STANDARD',",
           "      pricePln: 9.99",
           "    })",
           "  });",
-          "",
-          "  const data = await resp.json();",
-          "  // data.trackingNumber -> numer paczki Zipp (np. '261227...')",
-          "  return data;",
+          "  return resp.json(); // { trackingNumber, status, destinationCode, digitalCode, ... }",
           "}",
+          "",
+          "// 2) Pobierz listę WSZYSTKICH paczek drukarni (np. do panelu drukarni)",
+          "export async function pobierzPaczkiZipp(status = '') {",
+          "  const qs = status ? '?status=' + encodeURIComponent(status) : '';",
+          "  const resp = await fetch('" + shipUrl + "' + qs, {",
+          "    headers: { 'Authorization': 'Bearer ' + process.env.ZIPP_API_KEY }",
+          "  });",
+          "  return resp.json(); // { count, shipments: [...] }",
+          "}",
+        ].join("\n");
+      }
+      if (lang === "map") {
+        return [
+          "<!-- Mapa Polski OpenStreetMap (Leaflet) z automatami Zipp -->",
+          "<!-- UWAGA: W produkcji pobieraj /api/partner-lockers przez swój backend proxy, żeby nie wystawiać klucza API w przeglądarce! -->",
+          "<link rel=\"stylesheet\" href=\"https://unpkg.com/leaflet@1.9.4/dist/leaflet.css\" />",
+          "<script src=\"https://unpkg.com/leaflet@1.9.4/dist/leaflet.js\"><\/script>",
+          "<div id=\"zipp-osm-map\" style=\"height:420px;border-radius:16px;\"></div>",
+          "<script>",
+          "  const map = L.map('zipp-osm-map').setView([52.0693, 19.4803], 6);",
+          "  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {",
+          "    attribution: '&copy; OpenStreetMap'",
+          "  }).addTo(map);",
+          "",
+          "  // Proxy na Twoim serwerze przekazuje Authorization: Bearer process.env.ZIPP_API_KEY",
+          "  fetch('/api/zipp-lockers-proxy')",
+          "    .then((r) => r.json())",
+          "    .then(({ lockers }) => {",
+          "      lockers.forEach((lk) => {",
+          "        const pin = L.divIcon({",
+          "          className: '',",
+          "          html: '<div style=\"width:28px;height:28px;border-radius:50%;background:#FF5B1F;border:2px solid #fff;color:#fff;font-weight:800;display:grid;place-items:center;box-shadow:0 4px 12px rgba(255,91,31,.45);\">Z</div>',",
+          "          iconSize: [28, 28], iconAnchor: [14, 14]",
+          "        });",
+          "        const popup = document.createElement('div');",
+          "        const t = document.createElement('strong'); t.textContent = lk.code + ' · ' + lk.name;",
+          "        const a = document.createElement('div'); a.textContent = lk.street + ', ' + lk.zip + ' ' + lk.city;",
+          "        const b = document.createElement('button'); b.textContent = 'Wybierz ten automat';",
+          "        b.onclick = () => window.wybranyAutomatZipp = lk.code;",
+          "        popup.append(t, a, b);",
+          "        L.marker([lk.lat, lk.lng], { icon: pin }).addTo(map).bindPopup(popup);",
+          "      });",
+          "    });",
+          "<\/script>",
+        ].join("\n");
+      }
+      if (lang === "lockers_api") {
+        return [
+          "// Zarządzanie automatami przez API (wymaga zaznaczenia uprawnienia 'Zarządzanie automatami' na kluczu!)",
+          "",
+          "// 1) Lista automatów (działa dla każdego aktywnego klucza API)",
+          "const listResp = await fetch('" + lockerUrl + "?city=Kraków', {",
+          "  headers: { 'Authorization': 'Bearer ' + process.env.ZIPP_API_KEY }",
+          "});",
+          "",
+          "// 2) Dodaj / zaktualizuj automat na mapie Polski (POST)",
+          "await fetch('" + lockerUrl + "', {",
+          "  method: 'POST',",
+          "  headers: {",
+          "    'Content-Type': 'application/json',",
+          "    'Authorization': 'Bearer ' + process.env.ZIPP_API_KEY",
+          "  },",
+          "  body: JSON.stringify({",
+          "    code: 'KRK-02',",
+          "    name: 'Automat Zipp Galeria Kazimierz',",
+          "    city: 'Kraków',",
+          "    zip: '31-535',",
+          "    street: 'ul. Podgórska 34',",
+          "    lat: 50.0537,",
+          "    lng: 19.9548,",
+          "    active: true",
+          "  })",
+          "});",
+          "",
+          "// 3) Wyłącz lub przesuń automat (PATCH)",
+          "await fetch('" + lockerUrl + "', {",
+          "  method: 'PATCH',",
+          "  headers: {",
+          "    'Content-Type': 'application/json',",
+          "    'Authorization': 'Bearer ' + process.env.ZIPP_API_KEY",
+          "  },",
+          "  body: JSON.stringify({ code: 'KRK-02', active: false })",
+          "});",
+          "",
+          "// 4) Usuń automat (DELETE)",
+          "await fetch('" + lockerUrl + "?code=KRK-02', {",
+          "  method: 'DELETE',",
+          "  headers: { 'Authorization': 'Bearer ' + process.env.ZIPP_API_KEY }",
+          "});",
         ].join("\n");
       }
       if (lang === "php") {
@@ -1454,16 +2011,17 @@
           "  'recipientCompany' => $_POST['firma'] ?? '',",
           "  'recipientEmail'   => $_POST['email'],",
           "  'recipientPhone'   => $_POST['telefon'],",
-          "  'recipientStreet'  => $_POST['ulica'],",
-          "  'recipientZip'     => $_POST['kod_pocztowy'],",
-          "  'recipientCity'    => $_POST['miasto'],",
+          "  'recipientStreet'  => $_POST['ulica'] ?? '',",
+          "  'recipientZip'     => $_POST['kod_pocztowy'] ?? '',",
+          "  'recipientCity'    => $_POST['miasto'] ?? '',",
+          "  'lockerCode'       => $_POST['kod_automatu'] ?? '',",
           "  'notes'            => $_POST['uwagi_kurier'] ?? '',",
           "  'externalOrderId'  => (string) $orderId,",
-          "  'deliveryMethod'   => 'COURIER_STANDARD',",
+          "  'deliveryMethod'   => !empty($_POST['kod_automatu']) ? 'LOCKER_STANDARD' : 'COURIER_STANDARD',",
           "  'pricePln'         => 9.99,",
           "]);",
           "",
-          "$ch = curl_init('" + apiUrl + "');",
+          "$ch = curl_init('" + shipUrl + "');",
           "curl_setopt_array($ch, [",
           "  CURLOPT_RETURNTRANSFER => true,",
           "  CURLOPT_POST => true,",
@@ -1479,8 +2037,14 @@
         ].join("\n");
       }
       return [
-        "# Szybki test w terminalu (cURL):",
-        "curl -X POST '" + apiUrl + "' \\",
+        "# 1) Lista automatów paczkowych Zipp:",
+        "curl -H 'Authorization: Bearer " + keyPlaceholder + "' '" + lockerUrl + "'",
+        "",
+        "# 2) Lista wszystkich paczek na koncie drukarni:",
+        "curl -H 'Authorization: Bearer " + keyPlaceholder + "' '" + shipUrl + "'",
+        "",
+        "# 3) Utwórz nową paczkę (test):",
+        "curl -X POST '" + shipUrl + "' \\",
         "  -H 'Content-Type: application/json' \\",
         "  -H 'Authorization: Bearer " + keyPlaceholder + "' \\",
         "  -d '{",
@@ -1504,7 +2068,9 @@
       if (!tabsEl || !codeEl) return;
       clearEl(tabsEl);
       [
-        { id: "node", label: "Node.js / Vercel (Backend)" },
+        { id: "node", label: "Node.js (Paczki i statusy)" },
+        { id: "map", label: "Mapa automatów OSM (HTML+JS)" },
+        { id: "lockers_api", label: "Zarządzanie automatami (API)" },
         { id: "php", label: "PHP / WordPress" },
         { id: "curl", label: "cURL (Test)" },
       ].forEach((t) => {
@@ -1531,6 +2097,7 @@
           senderZip: $("api-sender-zip").value,
           senderCity: $("api-sender-city").value,
           senderPhone: $("api-sender-phone").value,
+          canManageLockers: Boolean($("api-can-manage-lockers").checked),
         });
         lastGeneratedRawKey = res.apiKey || "";
         $("api-new-key-value").textContent = lastGeneratedRawKey;

@@ -6,7 +6,8 @@
  *
  * Endpoint:
  *   POST https://zippaplikacja.vercel.app/api/partner-shipments
- *   GET  https://zippaplikacja.vercel.app/api/partner-shipments?tracking=26...
+ *   GET  https://zippaplikacja.vercel.app/api/partner-shipments                  (lista paczek partnera, opcj. ?status=, ?externalOrderId=)
+ *   GET  https://zippaplikacja.vercel.app/api/partner-shipments?tracking=26...   (szczegóły i status konkretnej paczki)
  *
  * Auth Header:
  *   Authorization: Bearer zipp_live_...
@@ -103,9 +104,13 @@ async function getGoogleAccessToken(sa) {
   return cachedAccessToken;
 }
 
-function firestoreDocUrl(sa, collection, docId) {
+function fsDocsBaseUrl(sa) {
   const dbId = (process.env.FIRESTORE_DATABASE_ID || DEFAULT_DATABASE_ID).trim();
-  return `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(sa.project_id)}/databases/${encodeURIComponent(dbId)}/documents/${encodeURIComponent(collection)}/${encodeURIComponent(docId)}`;
+  return `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(sa.project_id)}/databases/${encodeURIComponent(dbId)}/documents`;
+}
+
+function firestoreDocUrl(sa, collection, docId) {
+  return `${fsDocsBaseUrl(sa)}/${encodeURIComponent(collection)}/${encodeURIComponent(docId)}`;
 }
 
 const INT_FIELDS = new Set(["createdAtMs", "lastUsedAtMs", "shipmentsCreatedCount", "redirectCount", "lockerOpenedAtMs", "pickupDeadlineAtMs"]);
@@ -172,6 +177,64 @@ async function fsSet(sa, accessToken, collection, docId, obj) {
     const msg = await resp.text().catch(() => "");
     throw new Error(`Błąd zapisu do bazy (${resp.status}): ${msg.slice(0, 120)}`);
   }
+}
+
+async function fsQueryShipmentsByPartner(sa, accessToken, partnerEmail) {
+  const resp = await fetch(`${fsDocsBaseUrl(sa)}:runQuery`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId: "shipments" }],
+        where: {
+          fieldFilter: {
+            field: { fieldPath: "senderAccountEmail" },
+            op: "EQUAL",
+            value: { stringValue: partnerEmail },
+          },
+        },
+        limit: 100,
+      },
+    }),
+  });
+  if (!resp.ok) {
+    throw new Error(`Błąd pobierania listy przesyłek (${resp.status}).`);
+  }
+  const rows = await resp.json().catch(() => []);
+  if (!Array.isArray(rows)) return [];
+  return rows
+    .map((r) => fromFsFields(r.document))
+    .filter(Boolean);
+}
+
+function serializeShipmentView(s) {
+  return {
+    trackingNumber: s.trackingNumber || s.id || "",
+    trackingFormatted: String(s.trackingNumber || s.id || "").replace(/(.{4})/g, "$1 ").trim(),
+    status: s.status || "AWAITING_DROPOFF",
+    currentLocationText: s.currentLocationText || "",
+    deliveryMethod: s.deliveryMethod || "",
+    destinationCode: s.destinationCode || "",
+    regionCode: s.regionCode || "",
+    externalOrderId: s.externalOrderId || s.referenceNumber || "",
+    recipientName: s.recipientName || "",
+    recipientCity: s.recipientCity || "",
+    recipientZip: s.recipientZip || "",
+    recipientStreet: s.recipientStreet || "",
+    recipientEmail: s.recipientEmail || "",
+    pricePln: Number(s.pricePln || 0),
+    labelFormat: s.labelFormat || "PRINTABLE_PDF",
+    digitalCode: s.digitalCode || "",
+    notes: s.notes || "",
+    redirectCount: Number(s.redirectCount || 0),
+    pickupDeadlineAtMs: s.pickupDeadlineAtMs ? Number(s.pickupDeadlineAtMs) : null,
+    lockerOpenedAtMs: s.lockerOpenedAtMs ? Number(s.lockerOpenedAtMs) : null,
+    createdAt: s.createdAt || null,
+    updatedAt: s.updatedAt || null,
+  };
 }
 
 async function lookupFirebaseUserByEmail(sa, accessToken, email) {
@@ -319,21 +382,33 @@ module.exports = async function handler(req, res) {
     if (req.method === "GET") {
       const urlObj = new URL(req.url, "https://zippaplikacja.vercel.app");
       const tracking = String(urlObj.searchParams.get("tracking") || "").replace(/\D/g, "");
-      if (!tracking) {
-        return sendJson(res, 400, { error: "Podaj parametr ?tracking=..." });
+      if (tracking) {
+        const shipment = await fsGet(sa, accessToken, "shipments", tracking);
+        if (!shipment || shipment.senderAccountEmail !== keyDoc.partnerEmail) {
+          return sendJson(res, 404, { error: "Nie znaleziono przesyłki dla tego konta partnera." });
+        }
+        return sendJson(res, 200, {
+          ok: true,
+          ...serializeShipmentView(shipment),
+        });
       }
-      const shipment = await fsGet(sa, accessToken, "shipments", tracking);
-      if (!shipment || shipment.senderAccountEmail !== keyDoc.partnerEmail) {
-        return sendJson(res, 404, { error: "Nie znaleziono przesyłki dla tego konta partnera." });
-      }
+
+      const statusFilter = String(urlObj.searchParams.get("status") || "").trim().toUpperCase();
+      const orderFilter = String(urlObj.searchParams.get("externalOrderId") || "").trim().toLowerCase();
+      const rawShipments = await fsQueryShipmentsByPartner(sa, accessToken, keyDoc.partnerEmail);
+      const list = rawShipments
+        .map(serializeShipmentView)
+        .filter((s) => !statusFilter || s.status === statusFilter)
+        .filter((s) => !orderFilter || String(s.externalOrderId || "").toLowerCase().includes(orderFilter))
+        .sort((a, b) => String(b.updatedAt || b.createdAt || "").localeCompare(String(a.updatedAt || a.createdAt || "")));
+
       return sendJson(res, 200, {
         ok: true,
-        trackingNumber: shipment.trackingNumber,
-        status: shipment.status,
-        currentLocationText: shipment.currentLocationText,
-        deliveryMethod: shipment.deliveryMethod,
-        destinationCode: shipment.destinationCode || "",
-        updatedAt: shipment.updatedAt || null,
+        partnerName: keyDoc.partnerName,
+        partnerEmail: keyDoc.partnerEmail,
+        canManageLockers: keyDoc.canManageLockers === true,
+        count: list.length,
+        shipments: list,
       });
     }
 
@@ -363,16 +438,24 @@ module.exports = async function handler(req, res) {
     const externalOrderId = String(body.externalOrderId || body.orderId || body.referenceNumber || "").trim().slice(0, 80);
     const lockerCode = String(body.lockerCode || "").trim().toUpperCase().slice(0, 32);
 
+    let matchedLocker = null;
+    if (lockerCode) {
+      matchedLocker = await fsGet(sa, accessToken, "lockers", lockerCode).catch(() => null);
+    }
+    const finalStreet = recipientStreet || (matchedLocker ? String(matchedLocker.street || "") : "");
+    const finalZip = recipientZip || (matchedLocker ? String(matchedLocker.zip || "") : "");
+    const finalCity = recipientCity || (matchedLocker ? String(matchedLocker.city || "") : "");
+
     if (recipientName.length < 2) {
       return sendJson(res, 400, { error: "Wymagane pole: recipientName (imię i nazwisko odbiorcy)." });
     }
-    if (recipientCity.length < 2) {
-      return sendJson(res, 400, { error: "Wymagane pole: recipientCity (miasto odbiorcy)." });
+    if (finalCity.length < 2) {
+      return sendJson(res, 400, { error: "Wymagane pole: recipientCity (miasto odbiorcy) lub poprawny kod automatu (lockerCode)." });
     }
     if (!isValidEmail(recipientEmail)) {
       return sendJson(res, 400, { error: "Wymagany poprawny adres recipientEmail odbiorcy." });
     }
-    if (recipientStreet.length < 2 && !lockerCode) {
+    if (finalStreet.length < 2 && !lockerCode) {
       return sendJson(res, 400, { error: "Podaj ulicę odbiorcy (recipientStreet) lub kod automatu (lockerCode)." });
     }
 
@@ -401,8 +484,8 @@ module.exports = async function handler(req, res) {
       ? String(partnerFbUser.localId)
       : `partner_${partnerEmailHash.slice(0, 24)}`;
 
-    const destCode = lockerCode || destinationCode(recipientCity, recipientZip);
-    const regCode = regionCode(recipientZip);
+    const destCode = lockerCode || destinationCode(finalCity, finalZip);
+    const regCode = regionCode(finalZip);
 
     const shipmentPayload = {
       trackingNumber,
@@ -415,9 +498,9 @@ module.exports = async function handler(req, res) {
       senderPhone: (keyDoc.senderPhone || "").slice(0, 40),
       senderEmail: keyDoc.partnerEmail,
       recipientName,
-      recipientStreet,
-      recipientZip,
-      recipientCity,
+      recipientStreet: finalStreet,
+      recipientZip: finalZip,
+      recipientCity: finalCity,
       recipientPhone,
       recipientEmail,
       shipmentType: "PARCEL",
@@ -464,6 +547,7 @@ module.exports = async function handler(req, res) {
       partnerName: keyDoc.partnerName,
       partnerEmail: keyDoc.partnerEmail,
       externalOrderId,
+      lockerName: matchedLocker ? String(matchedLocker.name || "") : "",
       createdAt: isoNow,
     });
   } catch (err) {

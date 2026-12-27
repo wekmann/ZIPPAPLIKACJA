@@ -6,8 +6,9 @@
  *
  * Actions:
  *   - list_keys
- *   - create_key { partnerName, partnerEmail, senderName, senderStreet, senderZip, senderCity, senderPhone }
+ *   - create_key { partnerName, partnerEmail, senderName, senderStreet, senderZip, senderCity, senderPhone, canManageLockers }
  *   - toggle_key { keyId, active }
+ *   - toggle_lockers_permission { keyId, canManageLockers }
  *   - delete_key { keyId }
  */
 
@@ -236,6 +237,7 @@ function sanitizeKeyView(rec) {
     senderPhone: rec.senderPhone || "",
     keyPrefix: rec.keyPrefix || "",
     active: rec.active !== false,
+    canManageLockers: rec.canManageLockers === true,
     createdByEmail: rec.createdByEmail || "",
     createdAtMs: Number(rec.createdAtMs || 0),
     lastUsedAtMs: Number(rec.lastUsedAtMs || 0),
@@ -314,6 +316,7 @@ module.exports = async function handler(req, res) {
       const senderZip = String(body.senderZip || "").trim().slice(0, 20);
       const senderCity = String(body.senderCity || "").trim().slice(0, 80);
       const senderPhone = String(body.senderPhone || "").trim().slice(0, 40);
+      const canManageLockers = body.canManageLockers === true;
 
       if (partnerName.length < 2) {
         return sendJson(res, 400, { error: "Podaj nazwę partnera (np. Drukarnia)." });
@@ -342,6 +345,7 @@ module.exports = async function handler(req, res) {
         keyHash,
         keyPrefix,
         active: true,
+        canManageLockers,
         createdByEmail: caller.email,
         createdAtMs: nowMs,
         lastUsedAtMs: 0,
@@ -372,6 +376,29 @@ module.exports = async function handler(req, res) {
       return sendJson(res, 200, {
         ok: true,
         keyRecord: sanitizeKeyView({ ...existing, id: keyId, active: nextActive }),
+      });
+    }
+
+    if (action === "toggle_lockers_permission") {
+      const keyId = String(body.keyId || "").trim();
+      if (!/^[a-f0-9]{16,48}$/.test(keyId)) {
+        return sendJson(res, 400, { error: "Nieprawidłowy identyfikator klucza." });
+      }
+      const existing = await fsGet(sa, accessToken, "partner_api_keys", keyId);
+      if (!existing) {
+        return sendJson(res, 404, { error: "Nie znaleziono klucza API." });
+      }
+      const nextCanManage =
+        typeof body.canManageLockers === "boolean"
+          ? body.canManageLockers
+          : existing.canManageLockers !== true;
+      await fsSet(sa, accessToken, "partner_api_keys", keyId, {
+        ...existing,
+        canManageLockers: nextCanManage,
+      });
+      return sendJson(res, 200, {
+        ok: true,
+        keyRecord: sanitizeKeyView({ ...existing, id: keyId, canManageLockers: nextCanManage }),
       });
     }
 
