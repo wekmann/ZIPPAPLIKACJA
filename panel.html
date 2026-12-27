@@ -1,0 +1,2566 @@
+<!DOCTYPE html>
+<html lang="pl" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#FF5B1F" />
+  <title>Zipp — Panel Pracownika i Admina</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Roboto+Mono:wght@500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <style>
+    :root {
+      --bg: #F5F4F0;
+      --surface: rgba(255, 255, 255, 0.88);
+      --surface-solid: #FFFFFF;
+      --surface-2: rgba(235, 232, 224, 0.85);
+      --border: rgba(16, 24, 40, 0.09);
+      --border-strong: rgba(16, 24, 40, 0.16);
+      --text: #0E1420;
+      --muted: #556275;
+      --orange: #FF5B1F;
+      --orange-bright: #FF7842;
+      --orange-2: #D9420B;
+      --orange-soft: rgba(255, 91, 31, 0.11);
+      --success: #067647;
+      --success-soft: rgba(16, 185, 129, 0.13);
+      --danger: #B42318;
+      --danger-soft: rgba(239, 68, 68, 0.12);
+      --info: #175CD3;
+      --info-soft: rgba(59, 130, 246, 0.12);
+      --warn: #B54708;
+      --warn-soft: rgba(245, 158, 11, 0.14);
+      --shadow: 0 20px 48px -18px rgba(16, 24, 40, 0.12), 0 4px 12px rgba(16, 24, 40, 0.04);
+      --shadow-card: 0 12px 30px -14px rgba(16, 24, 40, 0.1);
+      --grid-dot: rgba(16, 24, 40, 0.055);
+      --glow-1: rgba(255, 91, 31, 0.14);
+      --glow-2: rgba(59, 130, 246, 0.08);
+    }
+
+    html[data-theme="dark"] {
+      --bg: #070B14;
+      --surface: rgba(16, 23, 38, 0.8);
+      --surface-solid: #101726;
+      --surface-2: rgba(28, 38, 56, 0.84);
+      --border: rgba(255, 255, 255, 0.085);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text: #F4F7FC;
+      --muted: #94A3B8;
+      --orange: #FF5B1F;
+      --orange-bright: #FF814E;
+      --orange-2: #FFA07A;
+      --orange-soft: rgba(255, 91, 31, 0.16);
+      --success: #6CE9A6;
+      --success-soft: rgba(16, 185, 129, 0.16);
+      --danger: #FDA29B;
+      --danger-soft: rgba(239, 68, 68, 0.16);
+      --info: #84CAFF;
+      --info-soft: rgba(59, 130, 246, 0.16);
+      --warn: #FDB022;
+      --warn-soft: rgba(245, 158, 11, 0.16);
+      --shadow: 0 26px 64px -20px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      --shadow-card: 0 16px 38px -16px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+      --grid-dot: rgba(255, 255, 255, 0.05);
+      --glow-1: rgba(255, 91, 31, 0.2);
+      --glow-2: rgba(56, 189, 248, 0.1);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    @keyframes zippTabIn {
+      from { opacity: 0; transform: translateY(12px) scale(0.99); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes zippLiveDot {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.6); }
+      50% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
+    }
+
+    html, body {
+      min-height: 100%;
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(ellipse 820px 460px at 92% -4%, var(--glow-1), transparent 60%),
+        radial-gradient(ellipse 680px 440px at 3% 94%, var(--glow-2), transparent 60%),
+        radial-gradient(var(--grid-dot) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 26px 26px;
+      background-attachment: fixed;
+      color: var(--text);
+      font-family: "Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      line-height: 1.5;
+      transition: background-color 0.26s ease, color 0.22s ease;
+    }
+
+    .wrap {
+      width: 100%;
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 18px 18px 80px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 12px;
+      z-index: 35;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      background: var(--surface);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border: 1px solid var(--border);
+      border-radius: 26px;
+      padding: 13px 18px;
+      box-shadow: var(--shadow);
+    }
+
+    .brand { display: flex; align-items: center; gap: 13px; }
+    .logo-box {
+      width: 46px;
+      height: 46px;
+      border-radius: 15px;
+      background: linear-gradient(145deg, var(--orange-bright) 0%, var(--orange) 52%, #D43E09 100%);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      box-shadow: 0 10px 24px rgba(255, 91, 31, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.32);
+    }
+    .brand-title { font-size: 18.5px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.1; }
+    .brand-sub { font-size: 12.5px; color: var(--muted); display: inline-flex; align-items: center; gap: 7px; }
+    .brand-sub::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: #10B981;
+      flex-shrink: 0;
+      animation: zippLiveDot 2.2s infinite ease-in-out;
+    }
+
+    .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .card {
+      background: var(--surface);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid var(--border);
+      border-radius: 26px;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+      box-shadow: var(--shadow-card);
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .card h1 { font-size: clamp(26px, 3.8vw, 34px); letter-spacing: -0.03em; line-height: 1.12; }
+    .card h2 { font-size: clamp(22px, 3vw, 27px); letter-spacing: -0.025em; line-height: 1.15; }
+    .card h3 { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
+    .card h4 { font-size: 15px; font-weight: 700; }
+
+    #view-login, #view-lock, #view-no-access {
+      max-width: 520px;
+      width: 100%;
+      margin: 34px auto 0;
+      padding: 32px;
+      border-radius: 30px;
+      position: relative;
+      overflow: hidden;
+      animation: zippTabIn 0.42s cubic-bezier(0.2, 0.85, 0.3, 1) both;
+    }
+    #view-login::before, #view-lock::before, #view-no-access::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 4px;
+      background: linear-gradient(90deg, var(--orange) 0%, #FF965A 65%, transparent 100%);
+    }
+
+    #view-workspace > div:not(.hidden) {
+      animation: zippTabIn 0.32s cubic-bezier(0.2, 0.85, 0.3, 1) both;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+    }
+    .kpi-card {
+      appearance: none;
+      text-align: left;
+      font-family: inherit;
+      color: var(--text);
+      cursor: pointer;
+      background: var(--surface);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      box-shadow: var(--shadow-card);
+      transition: transform 0.18s cubic-bezier(0.2, 0.85, 0.3, 1), border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .kpi-card:hover {
+      transform: translateY(-3px);
+      border-color: rgba(255, 91, 31, 0.42);
+      box-shadow: 0 20px 38px -18px rgba(255, 91, 31, 0.28);
+    }
+    .kpi-label { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    .kpi-value { font-size: 32px; font-weight: 700; letter-spacing: -0.04em; line-height: 1.08; }
+    .kpi-hint { font-size: 12px; color: var(--muted); }
+    .kpi-orange .kpi-value { color: var(--orange); }
+    .kpi-green .kpi-value { color: var(--success); }
+    .kpi-blue .kpi-value { color: var(--info); }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 13.5px;
+      font-weight: 700;
+      font-family: inherit;
+      padding: 10px 17px;
+      min-height: 44px;
+      border-radius: 999px;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: transform 0.15s ease, filter 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+    .btn:hover { transform: translateY(-1px); border-color: var(--orange); }
+    .btn:active { transform: scale(0.97); }
+    .btn-primary {
+      border: none;
+      background: linear-gradient(135deg, var(--orange-bright) 0%, var(--orange) 52%, #DC420B 100%);
+      color: #FFFFFF;
+      box-shadow: 0 10px 26px rgba(255, 91, 31, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+    }
+    .btn-primary:hover { filter: brightness(1.06); box-shadow: 0 14px 32px rgba(255, 91, 31, 0.44); }
+    .btn-danger {
+      border-color: rgba(239, 68, 68, 0.38);
+      background: var(--danger-soft);
+      color: var(--danger);
+    }
+    .btn-danger:hover { border-color: var(--danger); }
+    .btn-success {
+      border-color: rgba(16, 185, 129, 0.38);
+      background: var(--success-soft);
+      color: var(--success);
+    }
+    .btn-success:hover { border-color: var(--success); }
+
+    .input, .select {
+      width: 100%;
+      min-height: 48px;
+      padding: 11px 16px;
+      border-radius: 16px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+      font-family: inherit;
+      transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+    }
+    .input:focus, .select:focus {
+      outline: none;
+      border-color: var(--orange);
+      box-shadow: 0 0 0 4px rgba(255, 91, 31, 0.16);
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      background: var(--orange-soft);
+      color: var(--orange-2);
+      border: 1px solid rgba(255, 91, 31, 0.28);
+    }
+    .pill-ok { background: var(--success-soft); color: var(--success); border-color: rgba(16, 185, 129, 0.32); }
+    .pill-info { background: var(--info-soft); color: var(--info); border-color: rgba(59, 130, 246, 0.32); }
+    .pill-danger { background: var(--danger-soft); color: var(--danger); border-color: rgba(239, 68, 68, 0.32); }
+    .pill-warn { background: var(--warn-soft); color: var(--warn); border-color: rgba(245, 158, 11, 0.32); }
+
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+    .tab-chip {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--muted);
+      padding: 9px 16px;
+      min-height: 42px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.18s cubic-bezier(0.2, 0.85, 0.3, 1);
+    }
+    .tab-chip:hover:not(.active) { color: var(--text); border-color: rgba(255, 91, 31, 0.45); transform: translateY(-1px); }
+    .tab-chip.active {
+      background: linear-gradient(135deg, var(--orange-bright) 0%, var(--orange) 60%, #DC420B 100%);
+      border-color: transparent;
+      color: #FFFFFF;
+      box-shadow: 0 8px 20px rgba(255, 91, 31, 0.32);
+    }
+
+    .grid-cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+      gap: 14px;
+    }
+
+    .parcel-card {
+      position: relative;
+      overflow: hidden;
+      background: var(--surface);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      cursor: pointer;
+      box-shadow: var(--shadow-card);
+      transition: transform 0.2s cubic-bezier(0.2, 0.85, 0.3, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .parcel-card::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 16px;
+      bottom: 16px;
+      width: 3.5px;
+      border-radius: 0 99px 99px 0;
+      background: var(--orange);
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+    .parcel-card:hover {
+      border-color: rgba(255, 91, 31, 0.46);
+      transform: translateY(-3px);
+      box-shadow: 0 22px 42px -16px rgba(255, 91, 31, 0.24);
+    }
+    .parcel-card:hover::before { opacity: 1; }
+
+    .mono { font-family: "Roboto Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .muted { color: var(--muted); font-size: 13px; }
+    .alert {
+      border-radius: 18px;
+      padding: 13px 16px;
+      font-size: 13.5px;
+      border: 1px solid rgba(245, 158, 11, 0.36);
+      background: var(--warn-soft);
+      color: var(--warn);
+      line-height: 1.5;
+    }
+    .alert-danger {
+      border-color: rgba(239, 68, 68, 0.38);
+      background: var(--danger-soft);
+      color: var(--danger);
+    }
+
+    .hidden { display: none !important; }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(3, 6, 14, 0.72);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      z-index: 60;
+      overflow-y: auto;
+      padding: 24px 16px;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+    }
+    .modal-sheet {
+      width: 100%;
+      max-width: 820px;
+      background: var(--surface-solid);
+      border: 1px solid var(--border-strong);
+      border-radius: 30px;
+      padding: 26px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      box-shadow: 0 36px 80px rgba(0, 0, 0, 0.55);
+      animation: zippTabIn 0.28s cubic-bezier(0.2, 0.85, 0.3, 1) both;
+    }
+
+    .label-100x150 {
+      background: #ffffff;
+      color: #000000;
+      border: 2px solid #000000;
+      border-radius: 10px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-family: Arial, Helvetica, sans-serif;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.16);
+    }
+    .label-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; border-bottom: 1.5px solid #000000; padding-bottom: 7px; }
+    .label-row:last-child { border-bottom: none; padding-bottom: 0; }
+    .lbl-k { font-size: 10px; font-weight: 700; color: #333; letter-spacing: 0.04em; text-transform: uppercase; }
+    .lbl-v-lg { font-size: 20px; font-weight: 800; line-height: 1.15; }
+    .lbl-v-md { font-size: 15px; font-weight: 700; }
+    .lbl-box-badge { background: #000000; color: #ffffff; font-weight: 800; font-size: 12px; padding: 3px 8px; border-radius: 4px; }
+
+    .role-toggles { display: flex; flex-wrap: wrap; gap: 8px; }
+    .toggle-btn {
+      appearance: none;
+      border: 1px solid var(--border-strong);
+      background: var(--bg);
+      color: var(--muted);
+      padding: 8px 14px;
+      min-height: 42px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+    .toggle-btn:hover { border-color: var(--orange); color: var(--text); }
+    .toggle-btn.on { background: var(--orange-soft); border-color: var(--orange); color: var(--orange-2); }
+
+    .code-box {
+      background: #060A12;
+      color: #E5EBF5;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 20px;
+      padding: 18px;
+      font-family: "Roboto Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12.5px;
+      line-height: 1.56;
+      overflow-x: auto;
+      white-space: pre;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 12px 26px rgba(0, 0, 0, 0.25);
+    }
+
+    .map-shell {
+      position: relative;
+      width: 100%;
+      border-radius: 24px;
+      overflow: hidden;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-2);
+      box-shadow: 0 16px 36px -14px rgba(0, 0, 0, 0.25);
+    }
+    #lockers-map { width: 100%; height: 470px; z-index: 1; }
+    html[data-theme="dark"] #lockers-map .leaflet-tile-pane {
+      filter: invert(96%) hue-rotate(180deg) brightness(92%) contrast(92%);
+    }
+    .zipp-pin-wrap { background: transparent; border: none; }
+    .zipp-pin {
+      width: 36px;
+      height: 36px;
+      border-radius: 50% 50% 50% 5px;
+      transform: rotate(-45deg);
+      background: linear-gradient(135deg, #FF7E47 0%, #E04810 100%);
+      border: 2.5px solid #FFFFFF;
+      box-shadow: 0 8px 22px rgba(255, 91, 31, 0.55);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.18s cubic-bezier(0.2, 0.85, 0.3, 1), box-shadow 0.18s ease;
+    }
+    .zipp-pin:hover { transform: rotate(-45deg) scale(1.16); box-shadow: 0 10px 26px rgba(255, 91, 31, 0.72); }
+    .zipp-pin span { transform: rotate(45deg); color: #FFFFFF; font-weight: 800; font-size: 13px; letter-spacing: -0.04em; font-family: "Space Grotesk", sans-serif; }
+    .zipp-pin-off { background: linear-gradient(135deg, #64748B 0%, #334155 100%); box-shadow: 0 4px 14px rgba(15, 23, 42, 0.42); }
+    .zipp-pin-draft { background: linear-gradient(135deg, #3B82F6 0%, #1D4ED8 100%); box-shadow: 0 0 0 7px rgba(59, 130, 246, 0.25), 0 8px 22px rgba(37, 99, 235, 0.55); }
+    .leaflet-popup-content-wrapper {
+      background: var(--surface-solid) !important;
+      color: var(--text) !important;
+      border: 1px solid var(--border-strong);
+      border-radius: 20px !important;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28) !important;
+    }
+    .leaflet-popup-tip { background: var(--surface-solid) !important; }
+    .lk-popup { display: flex; flex-direction: column; gap: 7px; min-width: 225px; font-family: "Space Grotesk", sans-serif; color: var(--text); }
+    .lk-popup-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .lk-popup-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+    .lk-popup-actions .btn { min-height: 36px; padding: 6px 12px; font-size: 12px; }
+
+    .api-cap-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(265px, 1fr));
+      gap: 12px;
+    }
+    .api-cap-item {
+      border: 1px solid var(--border);
+      background: var(--bg);
+      border-radius: 20px;
+      padding: 15px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      transition: transform 0.18s ease, border-color 0.18s ease;
+    }
+    .api-cap-item:hover { transform: translateY(-2px); border-color: rgba(255, 91, 31, 0.42); }
+    .check-row {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding: 12px 15px;
+      border-radius: 16px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg);
+      font-size: 13.5px;
+      cursor: pointer;
+      transition: border-color 0.16s ease;
+    }
+    .check-row:hover { border-color: var(--orange); }
+    .check-row input[type="checkbox"] { width: 19px; height: 19px; accent-color: var(--orange); cursor: pointer; flex-shrink: 0; }
+
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.94);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      color: #FFFFFF;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      padding: 12px 22px;
+      border-radius: 999px;
+      font-size: 13.5px;
+      font-weight: 600;
+      z-index: 95;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
+      animation: zippTabIn 0.24s ease both;
+    }
+
+    @media (max-width: 640px) {
+      .wrap { padding: 12px 12px 64px; }
+      .card { padding: 17px; border-radius: 22px; }
+      #view-login, #view-lock, #view-no-access { padding: 24px; margin-top: 18px; }
+      #lockers-map { height: 360px; }
+      .kpi-value { font-size: 26px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
+
+    @media print {
+      body * { visibility: hidden; }
+      #print-label-area, #print-label-area * { visibility: visible; }
+      #print-label-area { position: fixed; left: 0; top: 0; width: 100mm; }
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo-box" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+            <path d="M5 7H17.5L9.5 17H19" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+            <circle cx="19" cy="7" r="2" fill="#FFFFFF" />
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">Zipp · Panel Pracownika i Admina</div>
+          <div class="brand-sub" id="session-subtitle">Połączenie na żywo z chmurą Zipp</div>
+        </div>
+      </div>
+      <div class="row">
+        <button type="button" class="btn" id="panel-theme-btn">Motyw: Jasny</button>
+        <a class="btn" href="./">Strona pobierania (APK)</a>
+        <button type="button" class="btn hidden" id="btn-signout">Wyloguj</button>
+      </div>
+    </header>
+
+    <!-- STEP 1: GOOGLE AUTH GATE -->
+    <section class="card" id="view-login">
+      <span class="pill" style="align-self:flex-start;">Dostęp dla personelu i Administratora</span>
+      <h1>Zaloguj się do Panelu Zipp</h1>
+      <p class="muted">
+        Zaloguj się kontem Google lub e-mail powiązanym z Twoim profilem pracownika lub Administratora. Wszystkie zmiany paczek i uprawnień synchronizują się natychmiast z aplikacją mobilną Zipp.
+      </p>
+      <div id="login-error-box" class="alert alert-danger hidden"></div>
+      <div id="domain-fix-box" class="alert hidden"></div>
+      <div class="row">
+        <button type="button" class="btn btn-primary" id="btn-google-signin">Kontynuuj przez Google</button>
+      </div>
+    </section>
+
+    <!-- STEP 2: FIRST-LOGIN EMPTY ADMIN PASSWORD SETUP OR UNLOCK -->
+    <section class="card hidden" id="view-lock">
+      <span class="pill pill-warn" style="align-self:flex-start;" id="lock-badge">Zabezpieczenie portalu Admina</span>
+      <h2 id="lock-title">Ustaw swoje hasło portalu</h2>
+      <p class="muted" id="lock-desc"></p>
+      <div id="lock-error" class="alert alert-danger hidden"></div>
+      <input type="password" class="input" id="lock-pass-1" placeholder="Hasło (min. 6 znaków)" />
+      <input type="password" class="input" id="lock-pass-2" placeholder="Powtórz hasło" />
+      <div class="row">
+        <button type="button" class="btn btn-primary" id="btn-lock-submit">Zapisz i wejdź</button>
+      </div>
+    </section>
+
+    <!-- STEP 3: NO STAFF ROLE MESSAGE -->
+    <section class="card hidden" id="view-no-access">
+      <h2>Brak uprawnień pracownika</h2>
+      <p class="muted" id="no-access-desc"></p>
+      <div class="alert">
+        Administrator może nadać Twojemu kontu Google uprawnienia <strong>Sortownia</strong>, <strong>Kurier</strong> (lub oba naraz) albo <strong>Admin</strong> w zakładce <em>Zespół i role</em>.
+      </div>
+    </section>
+
+    <!-- STEP 4: ACTIVE PORTAL WORKSPACE -->
+    <section id="view-workspace" class="hidden" style="display:flex;flex-direction:column;gap:16px;">
+      <div class="kpi-grid" id="dashboard-kpis">
+        <button type="button" class="kpi-card" id="kpi-all">
+          <span class="kpi-label">Wszystkie paczki</span>
+          <span class="kpi-value" id="kpi-val-all">0</span>
+          <span class="kpi-hint">Kliknij, aby zobaczyć bazę</span>
+        </button>
+        <button type="button" class="kpi-card kpi-orange" id="kpi-transit">
+          <span class="kpi-label">W trasie / aktywne</span>
+          <span class="kpi-value" id="kpi-val-transit">0</span>
+          <span class="kpi-hint">Sortownia, hub i doręczenie</span>
+        </button>
+        <button type="button" class="kpi-card kpi-green" id="kpi-delivered">
+          <span class="kpi-label">Doręczone</span>
+          <span class="kpi-value" id="kpi-val-delivered">0</span>
+          <span class="kpi-hint">Zakończone przesyłki</span>
+        </button>
+        <button type="button" class="kpi-card kpi-blue" id="kpi-lockers">
+          <span class="kpi-label">Automaty Zipp</span>
+          <span class="kpi-value" id="kpi-val-lockers">0</span>
+          <span class="kpi-hint">Aktywne punkty na mapie PL</span>
+        </button>
+      </div>
+
+      <div class="card" style="padding:14px 18px;border-radius:24px;">
+        <div class="row" style="justify-content:space-between;gap:12px;">
+          <div class="row" id="role-badges-row"></div>
+          <div class="tabs" id="portal-tabs"></div>
+        </div>
+      </div>
+
+      <!-- TAB: BAZA PACZEK -->
+      <div id="tab-panel-db" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="card" style="padding:14px;">
+          <input type="search" class="input" id="db-search" placeholder="Szukaj po numerze paczki, kodzie 9-cyfr., nadawcy, odbiorcy, mieście lub telefonie..." />
+          <div class="tabs" id="db-status-filters"></div>
+        </div>
+        <div class="grid-cards" id="db-list"></div>
+      </div>
+
+      <!-- TAB: SORTOWNIA -->
+      <div id="tab-panel-sorting" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="card">
+          <h3>Szybka obsługa sortowni</h3>
+          <div class="row">
+            <input type="text" class="input" id="sort-scan-input" placeholder="Wpisz nr przesyłki lub 9-cyfrowy kod cyfrowy z paczki" style="flex:1;min-width:220px;" />
+            <button type="button" class="btn btn-primary" id="btn-sort-receive">Przyjmij w sortowni</button>
+            <button type="button" class="btn btn-success" id="btn-sort-label">Potwierdź etykietę OK</button>
+          </div>
+        </div>
+        <div class="grid-cards" id="sorting-list"></div>
+      </div>
+
+      <!-- TAB: KURIER -->
+      <div id="tab-panel-courier" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="card">
+          <h3>Paczki kurierskie i doręczenia</h3>
+          <p class="muted">Kliknij paczkę, aby zobaczyć pełny adres, telefon odbiorcy i etykietę, albo zmień status jednym przyciskiem.</p>
+        </div>
+        <div class="grid-cards" id="courier-list"></div>
+      </div>
+
+      <!-- TAB: ZESPÓŁ I ROLE (ADMIN) -->
+      <div id="tab-panel-team" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="card">
+          <h3>Zespół i nadawanie uprawnień (Sortownia, Kurier, oba naraz, Admin)</h3>
+          <p class="muted">
+            Zarządzaj wszystkimi kontami użytkowników Zipp w chmurze. Jednemu pracownikowi możesz włączyć zarówno <strong>Sortownię</strong>, jak i <strong>Kuriera</strong>, a także nadać lub odebrać uprawnienia <strong>Admina</strong>.
+          </p>
+          <div class="row">
+            <button type="button" class="btn btn-danger" id="btn-wipe-other-users">Usuń wszystkie pozostałe konta z bazy</button>
+            <a class="btn" href="https://console.firebase.google.com/project/darek-dareczek/authentication/users" target="_blank" rel="noopener">Firebase Auth · Użytkownicy</a>
+          </div>
+        </div>
+        <div class="grid-cards" id="team-list"></div>
+      </div>
+
+      <!-- TAB: AUTOMATY PACZKOWE (ADMIN) -->
+      <div id="tab-panel-lockers" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="card">
+          <div class="row" style="justify-content:space-between;">
+            <div>
+              <h3>Mapa automatów paczkowych Zipp (OpenStreetMap · Polska)</h3>
+              <p class="muted">
+                Kliknij dowolne miejsce na mapie Polski, aby wybrać dokładną lokalizację nowego automatu, albo kliknij pomarańczowy znacznik, aby zobaczyć szczegóły i edytować punkt.
+              </p>
+            </div>
+            <div class="row">
+              <span class="pill pill-info" id="lockers-map-count">0 punktów na mapie</span>
+              <button type="button" class="btn" id="btn-map-fit-pl">Pokaż całą Polskę</button>
+            </div>
+          </div>
+          <div class="map-shell">
+            <div id="lockers-map" aria-label="Mapa automatów paczkowych Zipp w Polsce"></div>
+          </div>
+          <div class="grid-cards" style="grid-template-columns:repeat(auto-fit,minmax(195px,1fr));">
+            <input type="text" class="input" id="lk-code" placeholder="Kod (np. KRK-01)" />
+            <input type="text" class="input" id="lk-name" placeholder="Nazwa punktu (np. Rynek Główny)" />
+            <input type="text" class="input" id="lk-city" placeholder="Miasto (np. Kraków)" />
+            <input type="text" class="input" id="lk-zip" placeholder="Kod pocztowy (np. 31-042)" />
+            <input type="text" class="input" id="lk-street" placeholder="Ulica i nr (np. ul. Floriańska 12)" />
+            <input type="number" step="0.000001" class="input mono" id="lk-lat" placeholder="Szer. geog. (np. 50.0631)" />
+            <input type="number" step="0.000001" class="input mono" id="lk-lng" placeholder="Dł. geog. (np. 19.9395)" />
+          </div>
+          <div class="row">
+            <button type="button" class="btn btn-primary" id="btn-locker-save">Zapisz automat w bazie</button>
+            <button type="button" class="btn" id="btn-locker-geocode">Znajdź na mapie po adresie</button>
+            <button type="button" class="btn" id="btn-locker-clear">Wyczyść formularz</button>
+            <button type="button" class="btn" id="btn-locker-seed">Dodaj 5 startowych automatów (PL)</button>
+          </div>
+        </div>
+        <div class="grid-cards" id="lockers-list"></div>
+      </div>
+
+      <!-- TAB: API I PARTNERZY (ADMIN) -->
+      <div id="tab-panel-api" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="card">
+          <div class="row" style="justify-content:space-between;">
+            <div>
+              <h3>Co można zrobić i wyświetlić dzięki kluczowi API?</h3>
+              <p class="muted">
+                Wszystkie wywołania wymagają nagłówka <code class="mono">Authorization: Bearer zipp_live_...</code> (lub <code class="mono">X-API-Key</code>). Klucz jest przypisany wyłącznie do jednego konta partnera.
+              </p>
+            </div>
+            <span class="pill pill-ok">CORS włączony · JSON</span>
+          </div>
+          <div class="api-cap-grid">
+            <div class="api-cap-item">
+              <div class="row" style="justify-content:space-between;">
+                <span class="pill">POST</span>
+                <code class="mono" style="font-size:11.5px;">/api/partner-shipments</code>
+              </div>
+              <strong>Automatyczne tworzenie paczki</strong>
+              <span class="muted">Po kliknięciu „Zamów wydruk” tworzy przesyłkę na koncie e-mail drukarni (kurier lub automat po <code class="mono">lockerCode</code>). Zwraca <code class="mono">trackingNumber</code>, <code class="mono">destinationCode</code>, <code class="mono">digitalCode</code>, cenę i status.</span>
+            </div>
+            <div class="api-cap-item">
+              <div class="row" style="justify-content:space-between;">
+                <span class="pill pill-info">GET</span>
+                <code class="mono" style="font-size:11.5px;">/api/partner-shipments</code>
+              </div>
+              <strong>Lista wszystkich paczek partnera</strong>
+              <span class="muted">Pozwala wyświetlić w panelu drukarni listę wysłanych paczek (maks. 100 najnowszych), z filtrami <code class="mono">?status=</code> i <code class="mono">?externalOrderId=</code> (nie widzi paczek innych firm).</span>
+            </div>
+            <div class="api-cap-item">
+              <div class="row" style="justify-content:space-between;">
+                <span class="pill pill-info">GET</span>
+                <code class="mono" style="font-size:11.5px;">/api/partner-shipments?tracking=…</code>
+              </div>
+              <strong>Podgląd i śledzenie jednej paczki</strong>
+              <span class="muted">Zwraca pełny status, aktualną lokalizację, odbiorcę, metodę dostawy, <code class="mono">externalOrderId</code>, kwotę, <code class="mono">redirectCount</code>, termin odbioru w automacie i datę otwarcia skrytki.</span>
+            </div>
+            <div class="api-cap-item">
+              <div class="row" style="justify-content:space-between;">
+                <span class="pill pill-ok">GET</span>
+                <code class="mono" style="font-size:11.5px;">/api/partner-lockers</code>
+              </div>
+              <strong>Lista automatów na mapę OpenStreetMap</strong>
+              <span class="muted">Zwraca wszystkie aktywne automaty Zipp (<code class="mono">code</code>, <code class="mono">name</code>, <code class="mono">city</code>, <code class="mono">zip</code>, <code class="mono">street</code>, <code class="mono">lat</code>, <code class="mono">lng</code>). Obsługuje filtry <code class="mono">?city=</code>, <code class="mono">?zip=</code>, <code class="mono">?q=</code> i <code class="mono">?code=</code>.</span>
+            </div>
+            <div class="api-cap-item">
+              <div class="row" style="justify-content:space-between;">
+                <span class="pill pill-warn">POST / PATCH / DELETE</span>
+                <code class="mono" style="font-size:11.5px;">/api/partner-lockers</code>
+              </div>
+              <strong>Zarządzanie automatami przez API</strong>
+              <span class="muted">Opcjonalne uprawnienie (checkbox poniżej): partner może dodawać nowe automaty na mapie Polski, zmieniać ich adres/współrzędne, wyłączać lub usuwać punkty. Domyślnie wyłączone.</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="row" style="justify-content:space-between;">
+            <div>
+              <h3>Klucze API dla sklepów i drukarń</h3>
+              <p class="muted">
+                Wygeneruj klucz API dla strony partnera (np. drukarni). Każde zamówienie z dostawą Zipp utworzy paczkę automatycznie na przypisany e-mail w aplikacji Zipp.
+              </p>
+            </div>
+            <span class="pill pill-info">POST /api/partner-shipments</span>
+          </div>
+          <div class="grid-cards" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr));">
+            <input type="text" class="input" id="api-partner-name" placeholder="Nazwa partnera (np. Drukarnia)" />
+            <input type="email" class="input" id="api-partner-email" placeholder="E-mail konta Zipp (np. drukarnia@firma.pl)" />
+            <input type="text" class="input" id="api-sender-name" placeholder="Nazwa nadawcy na etykiecie" />
+            <input type="text" class="input" id="api-sender-street" placeholder="Ulica i nr punktu nadania" />
+            <input type="text" class="input" id="api-sender-zip" placeholder="Kod pocztowy (np. 32-010)" />
+            <input type="text" class="input" id="api-sender-city" placeholder="Miasto nadania (np. Kraków)" />
+            <input type="text" class="input" id="api-sender-phone" placeholder="Telefon kontaktowy" />
+          </div>
+          <label class="check-row" for="api-can-manage-lockers">
+            <input type="checkbox" id="api-can-manage-lockers" />
+            <span><strong>Pozwól temu kluczowi zarządzać automatami paczkowymi</strong> (dodawanie, edycja współrzędnych na mapie i usuwanie przez <code class="mono">/api/partner-lockers</code>)</span>
+          </label>
+          <div class="row">
+            <button type="button" class="btn btn-primary" id="btn-api-create-key">Wygeneruj nowy klucz API</button>
+            <button type="button" class="btn" id="btn-api-refresh-keys">Odśwież listę kluczy</button>
+          </div>
+          <div id="api-new-key-banner" class="alert hidden" style="border-color:var(--orange);background:var(--orange-soft);color:var(--text);">
+            <div><strong>Nowy klucz API został utworzony (skopiuj go teraz — ze względów bezpieczeństwa nie pokażemy go ponownie):</strong></div>
+            <div class="row" style="margin-top:8px;">
+              <code class="mono" id="api-new-key-value" style="font-size:13.5px;font-weight:700;word-break:break-all;flex:1;"></code>
+              <button type="button" class="btn btn-primary" id="btn-api-copy-new">Kopiuj klucz</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-cards" id="api-keys-list"></div>
+
+        <div class="card">
+          <div class="row" style="justify-content:space-between;">
+            <div>
+              <h3>Tutorial integracji (paczki, statusy i mapa automatów OSM)</h3>
+              <p class="muted">Gotowy kod do wklejenia w obsługę przycisku <strong>„Zamów wydruk”</strong>, podglądu listy paczek oraz mapy automatów Zipp (OpenStreetMap + Leaflet).</p>
+            </div>
+            <button type="button" class="btn btn-primary" id="btn-copy-tutorial-code">Kopiuj gotowy kod</button>
+          </div>
+          <div class="alert">
+            <strong>Krok 1:</strong> Wpisz powyższe dane drukarni (opcjonalnie zaznacz zarządzanie automatami) i kliknij <em>Wygeneruj nowy klucz API</em>.<br />
+            <strong>Krok 2:</strong> W panelu serwera/hostingu strony drukarni (np. Vercel → Environment Variables) zapisz zmienną <code class="mono">ZIPP_API_KEY</code>.<br />
+            <strong>Krok 3:</strong> Wybierz gotowy przykład poniżej (tworzenie paczek, lista/statusy, mapa OpenStreetMap automatów lub dodawanie automatów przez API).
+          </div>
+          <div class="tabs" id="tutorial-lang-tabs"></div>
+          <pre class="code-box" id="tutorial-code-box"></pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- SHIPMENT DETAIL / LABEL / EDIT MODAL -->
+  <div id="modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-sheet">
+      <div class="row" style="justify-content:space-between;">
+        <div>
+          <div class="mono" style="font-size:18px;font-weight:800;" id="m-tracking"></div>
+          <div class="muted" id="m-subline"></div>
+        </div>
+        <button type="button" class="btn" id="m-close">Zamknij</button>
+      </div>
+
+      <div class="grid-cards" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr));">
+        <div class="card" style="padding:14px;">
+          <span class="lbl-k" style="color:var(--orange-2);">NADAWCA</span>
+          <strong id="m-sender-name"></strong>
+          <span class="muted" id="m-sender-addr"></span>
+          <span class="muted" id="m-sender-contact"></span>
+        </div>
+        <div class="card" style="padding:14px;">
+          <span class="lbl-k" style="color:var(--orange-2);">ODBIORCA</span>
+          <strong id="m-recipient-name"></strong>
+          <span class="muted" id="m-recipient-addr"></span>
+          <span class="muted" id="m-recipient-contact"></span>
+        </div>
+      </div>
+
+      <!-- Printable Thermal Label Preview -->
+      <div id="print-label-area">
+        <div class="label-100x150">
+          <div class="label-row">
+            <div>
+              <div class="lbl-k">REJON</div>
+              <div class="lbl-v-lg" id="lbl-region"></div>
+            </div>
+            <div style="text-align:center;">
+              <div style="font-weight:900;font-size:20px;letter-spacing:-0.03em;">ZIPP</div>
+              <span class="lbl-box-badge" id="lbl-method"></span>
+            </div>
+            <div style="text-align:right;">
+              <div class="lbl-k">DESTYNACJA</div>
+              <div class="lbl-v-lg" id="lbl-dest"></div>
+            </div>
+          </div>
+          <div class="label-row">
+            <div><div class="lbl-k">POBRANIE</div><div class="lbl-v-md" id="lbl-cod"></div></div>
+            <div><div class="lbl-k">GABARYT</div><div class="lbl-box-badge" id="lbl-size"></div></div>
+            <div style="text-align:right;"><div class="lbl-k">WAGA</div><div class="lbl-v-md" id="lbl-weight"></div></div>
+          </div>
+          <div class="label-row" style="align-items:flex-start;">
+            <div style="flex:1;">
+              <div class="lbl-k">ODBIORCA</div>
+              <div class="lbl-v-lg" id="lbl-rec-name"></div>
+              <div class="lbl-v-md" id="lbl-rec-street"></div>
+              <div class="lbl-v-lg" id="lbl-rec-city"></div>
+              <div style="font-size:12px;" id="lbl-rec-phone"></div>
+            </div>
+            <span class="lbl-box-badge hidden" id="lbl-fragile">KRUCHE</span>
+          </div>
+          <div class="label-row">
+            <div>
+              <div class="lbl-k">NADAWCA</div>
+              <div style="font-size:12px;" id="lbl-snd-line"></div>
+            </div>
+          </div>
+          <div class="label-row">
+            <div>
+              <div class="lbl-k">NR PRZESYŁKI / KOD CYFROWY</div>
+              <div class="mono lbl-v-md" id="lbl-tracking-line"></div>
+              <div style="font-size:11.5px;margin-top:2px;" id="lbl-notes-line"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="row">
+        <button type="button" class="btn btn-primary" id="m-print-btn">Drukuj / Zapisz etykietę (100×150)</button>
+        <button type="button" class="btn btn-success" id="m-confirm-label-btn">Potwierdź etykietę fizyczną</button>
+      </div>
+
+      <div class="card" style="padding:14px;">
+        <h4>Edycja statusu i przypisanie kuriera</h4>
+        <select class="select" id="m-status-select"></select>
+        <input type="text" class="input" id="m-location-input" placeholder="Lokalizacja / oddział" />
+        <input type="text" class="input" id="m-courier-input" placeholder="Przypisany kurier (imię i nazwisko)" />
+        <input type="text" class="input" id="m-notes-input" placeholder="Uwagi operacyjne (Admin)" />
+        <div class="row">
+          <button type="button" class="btn btn-primary" id="m-save-status-btn" style="flex:1;">Zapisz zmiany paczki</button>
+          <button type="button" class="btn btn-danger hidden" id="m-delete-btn">Usuń paczkę z systemu</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+    import {
+      getAuth,
+      GoogleAuthProvider,
+      signInWithPopup,
+      signInWithRedirect,
+      onAuthStateChanged,
+      signOut,
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+    import {
+      initializeFirestore,
+      collection,
+      doc,
+      getDoc,
+      setDoc,
+      updateDoc,
+      deleteDoc,
+      onSnapshot,
+      serverTimestamp,
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+    const BOOTSTRAP_ADMIN_EMAILS = new Set([
+      "polsatsejmwojtaszko1@gmail.com",
+      "wekman613@gmail.com",
+    ]);
+    function isBootstrapEmail(email) {
+      return BOOTSTRAP_ADMIN_EMAILS.has(String(email || "").trim().toLowerCase());
+    }
+    const DATABASE_ID = "ai-studio-android-zipp-0f2649c6-2911-4d8f-a156-1b893979aacd";
+
+    // Public Firebase Web config for the Zipp project (enforced server-side by firestore.rules + Google Auth)
+    const firebaseConfig = {
+      apiKey: ["AIzaSyBoq2HppSsB6m", "CnRc2oJrKcEUqNMUqvRqQ"].join(""),
+      authDomain: "darek-dareczek.firebaseapp.com",
+      projectId: "darek-dareczek",
+      storageBucket: "darek-dareczek.firebasestorage.app",
+      messagingSenderId: "1037982359298",
+      appId: "1:1037982359298:android:2b916931b5cdc0afb82c1b",
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = initializeFirestore(app, {}, DATABASE_ID);
+    const provider = new GoogleAuthProvider();
+
+    const STATUSES = [
+      { id: "CREATED", label: "Utworzona" },
+      { id: "AWAITING_DROPOFF", label: "Oczekuje na nadanie" },
+      { id: "ACCEPTED", label: "Przyjęta" },
+      { id: "RECEIVED_AT_SORTING", label: "Przyjęta w sortowni" },
+      { id: "SORTING", label: "W trakcie sortowania" },
+      { id: "DISPATCHED_TO_HUB", label: "Wysłana do oddziału docelowego" },
+      { id: "RECEIVED_AT_HUB", label: "W oddziale docelowym" },
+      { id: "ASSIGNED_TO_COURIER", label: "Przypisana do kuriera" },
+      { id: "OUT_FOR_DELIVERY", label: "W doręczeniu" },
+      { id: "DELIVERED", label: "Doręczona" },
+      { id: "FAILED_DELIVERY", label: "Nieudana próba doręczenia" },
+      { id: "RETURNED_TO_SENDER", label: "Zwrot do nadawcy" },
+    ];
+    const SORTING_ALLOWED = new Set([
+      "ACCEPTED", "RECEIVED_AT_SORTING", "SORTING", "DISPATCHED_TO_HUB", "RECEIVED_AT_HUB", "ASSIGNED_TO_COURIER", "RETURNED_TO_SENDER"
+    ]);
+    const COURIER_ALLOWED = new Set([
+      "OUT_FOR_DELIVERY", "DELIVERED", "FAILED_DELIVERY", "RETURNED_TO_SENDER"
+    ]);
+
+    const statusLabel = (id) => (STATUSES.find((s) => s.id === id)?.label || id);
+
+    let currentFbUser = null;
+    let currentProfile = null;
+    let portalUnlocked = false;
+    let shipments = [];
+    let cloudUsers = [];
+    let lockers = [];
+    let partnerKeys = [];
+    let activeTab = "db";
+    let statusFilter = null;
+    let selectedShipmentId = null;
+    let tutorialLang = "node";
+    let lastGeneratedRawKey = "";
+    let unsubShipments = null;
+    let unsubUsers = null;
+    let unsubLockers = null;
+
+    const $ = (id) => document.getElementById(id);
+
+    function applyPanelTheme(theme) {
+      const next = theme === "dark" ? "dark" : "light";
+      document.documentElement.setAttribute("data-theme", next);
+      const btn = $("panel-theme-btn");
+      if (btn) btn.textContent = next === "dark" ? "Motyw: Ciemny" : "Motyw: Jasny";
+    }
+
+    const savedPanelTheme = localStorage.getItem("zipp_web_theme") || "light";
+    applyPanelTheme(savedPanelTheme);
+    $("panel-theme-btn").addEventListener("click", () => {
+      const cur = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+      const next = cur === "dark" ? "light" : "dark";
+      localStorage.setItem("zipp_web_theme", next);
+      applyPanelTheme(next);
+    });
+
+    function showToast(msg) {
+      const el = $("toast");
+      el.textContent = msg;
+      el.classList.remove("hidden");
+      clearTimeout(window.__zippToastTimer);
+      window.__zippToastTimer = setTimeout(() => el.classList.add("hidden"), 3200);
+    }
+
+    function clearEl(el) {
+      while (el.firstChild) el.removeChild(el.firstChild);
+    }
+
+    function mkEl(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined && text !== null) node.textContent = String(text);
+      return node;
+    }
+
+    function hashKeyFor(uid) {
+      return "zipp_portal_lock_" + uid;
+    }
+
+    async function deriveHash(password, saltHex) {
+      const enc = new TextEncoder();
+      const key = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
+      const bits = await crypto.subtle.deriveBits(
+        { name: "PBKDF2", salt: enc.encode(saltHex), iterations: 60000, hash: "SHA-256" },
+        key,
+        256
+      );
+      return Array.from(new Uint8Array(bits)).map((b) => b.toString(16).padStart(2, "0")).join("");
+    }
+
+    function randomSaltHex() {
+      const arr = new Uint8Array(12);
+      crypto.getRandomValues(arr);
+      return Array.from(arr).map((b) => b.toString(16).padStart(2, "0")).join("");
+    }
+
+    function hasAdminAccess() {
+      if (!currentFbUser) return false;
+      const isBoot = currentFbUser.emailVerified && isBootstrapEmail(currentFbUser.email);
+      return isBoot || Boolean(currentProfile && currentProfile.accountActive !== false &&
+        (currentProfile.adminAccess === true || currentProfile.role === "ADMIN"));
+    }
+
+    function hasSortingAccess() {
+      return hasAdminAccess() || Boolean(currentProfile && currentProfile.accountActive !== false &&
+        (currentProfile.canSort === true || currentProfile.role === "SORTING_WORKER"));
+    }
+
+    function hasCourierAccess() {
+      return hasAdminAccess() || Boolean(currentProfile && currentProfile.accountActive !== false &&
+        (currentProfile.canDeliver === true || currentProfile.role === "COURIER"));
+    }
+
+    function updateMainVisibility() {
+      ["view-login", "view-lock", "view-no-access", "view-workspace"].forEach((v) => $(v).classList.add("hidden"));
+      $("btn-signout").classList.toggle("hidden", !currentFbUser);
+
+      if (!currentFbUser) {
+        $("view-login").classList.remove("hidden");
+        $("session-subtitle").textContent = "Połączenie na żywo z chmurą Zipp";
+        return;
+      }
+
+      $("session-subtitle").textContent = currentFbUser.email || currentFbUser.displayName || "Zalogowano";
+
+      if (!hasSortingAccess() && !hasCourierAccess() && !hasAdminAccess()) {
+        $("view-no-access").classList.remove("hidden");
+        $("no-access-desc").textContent = "Zalogowano jako " + (currentFbUser.email || "użytkownik") + ", ale Twoje konto ma obecnie rolę zwykłego klienta.";
+        return;
+      }
+
+      if (hasAdminAccess() && !portalUnlocked) {
+        const stored = localStorage.getItem(hashKeyFor(currentFbUser.uid));
+        $("view-lock").classList.remove("hidden");
+        $("lock-error").classList.add("hidden");
+        if (!stored) {
+          $("lock-badge").textContent = "Pierwsze logowanie Admina · puste hasło początkowe";
+          $("lock-title").textContent = "Ustaw hasło Panelu Admina";
+          $("lock-desc").textContent = "Administrator ma obecnie puste hasło portalu — ustaw je teraz (min. 6 znaków), aby zabezpieczyć kolejne wejścia z tego urządzenia.";
+          $("lock-pass-2").classList.remove("hidden");
+        } else {
+          $("lock-badge").textContent = "Panel zabezpieczony hasłem";
+          $("lock-title").textContent = "Wpisz hasło Panelu Admina";
+          $("lock-desc").textContent = "Wpisz swoje ustawione wcześniej hasło Administratora, aby odblokować bazę paczek i zarządzanie rolami.";
+          $("lock-pass-2").classList.add("hidden");
+        }
+        return;
+      }
+
+      $("view-workspace").classList.remove("hidden");
+      renderBadgesAndTabs();
+    }
+
+    async function ensureUserProfile(user) {
+      const ref = doc(db, "users", user.uid);
+      const isBoot = user.emailVerified && isBootstrapEmail(user.email);
+      const snap = await getDoc(ref);
+      if (snap.exists()) {
+        const data = snap.data();
+        if (
+          isBoot &&
+          (data.role !== "ADMIN" ||
+            data.adminAccess !== true ||
+            data.canSort !== true ||
+            data.canDeliver !== true ||
+            data.accountActive === false)
+        ) {
+          const promote = {
+            role: "ADMIN",
+            canSort: true,
+            canDeliver: true,
+            adminAccess: true,
+            accountActive: true,
+            updatedAt: serverTimestamp(),
+          };
+          await updateDoc(ref, promote);
+          return { ...data, ...promote };
+        }
+        return data;
+      }
+      const payload = {
+        userId: user.uid,
+        fullName: (user.displayName || "Użytkownik Zipp").slice(0, 120),
+        email: (user.email || "").trim().toLowerCase().slice(0, 180),
+        role: isBoot ? "ADMIN" : "CUSTOMER",
+        canSort: isBoot,
+        canDeliver: isBoot,
+        adminAccess: isBoot,
+        accountActive: true,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      await setDoc(ref, payload);
+      return payload;
+    }
+
+    function startListeners() {
+      stopListeners();
+      if (!currentFbUser || (!hasAdminAccess() && !hasSortingAccess() && !hasCourierAccess())) return;
+
+      unsubShipments = onSnapshot(collection(db, "shipments"), (snap) => {
+        shipments = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        shipments.sort((a, b) => {
+          const ta = a.updatedAt?.toMillis ? a.updatedAt.toMillis() : 0;
+          const tb = b.updatedAt?.toMillis ? b.updatedAt.toMillis() : 0;
+          return tb - ta;
+        });
+        renderCurrentTab();
+        if (selectedShipmentId) renderModalFor(selectedShipmentId);
+      }, (err) => {
+        showToast("Błąd odczytu paczek: " + err.message);
+      });
+
+      if (hasAdminAccess()) {
+        unsubUsers = onSnapshot(collection(db, "users"), (snap) => {
+          cloudUsers = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          renderTeamList();
+        }, (err) => {
+          showToast("Błąd listy użytkowników: " + err.message);
+        });
+        unsubLockers = onSnapshot(collection(db, "lockers"), (snap) => {
+          lockers = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          lockers.sort((a, b) => String(a.city || "").localeCompare(String(b.city || ""), "pl") || String(a.code || "").localeCompare(String(b.code || "")));
+          updateDashboardKpis();
+          renderLockersList();
+        }, (err) => {
+          showToast("Błąd listy automatów: " + err.message);
+        });
+        loadPartnerKeys();
+      }
+    }
+
+    function stopListeners() {
+      if (unsubShipments) { unsubShipments(); unsubShipments = null; }
+      if (unsubUsers) { unsubUsers(); unsubUsers = null; }
+      if (unsubLockers) { unsubLockers(); unsubLockers = null; }
+    }
+
+    function statusPillClass(status) {
+      if (status === "DELIVERED") return "pill pill-ok";
+      if (status === "FAILED_DELIVERY" || status === "RETURNED_TO_SENDER") return "pill pill-danger";
+      if (status === "RECEIVED_AT_SORTING" || status === "SORTING" || status === "DISPATCHED_TO_HUB" || status === "RECEIVED_AT_HUB") {
+        return "pill pill-info";
+      }
+      return "pill";
+    }
+
+    function updateDashboardKpis() {
+      const allEl = $("kpi-val-all");
+      const trEl = $("kpi-val-transit");
+      const delEl = $("kpi-val-delivered");
+      const lkEl = $("kpi-val-lockers");
+      if (!allEl) return;
+      const deliveredCount = shipments.filter((s) => s.status === "DELIVERED").length;
+      const transitCount = shipments.filter((s) => s.status !== "DELIVERED" && s.status !== "RETURNED_TO_SENDER" && s.status !== "CREATED" && s.status !== "AWAITING_DROPOFF").length;
+      const activeLockersCount = lockers.filter((l) => l.active !== false).length;
+      allEl.textContent = String(shipments.length);
+      trEl.textContent = String(transitCount);
+      delEl.textContent = String(deliveredCount);
+      lkEl.textContent = String(activeLockersCount);
+    }
+
+    if ($("kpi-all")) {
+      $("kpi-all").addEventListener("click", () => {
+        activeTab = "db"; statusFilter = null; renderBadgesAndTabs();
+      });
+      $("kpi-transit").addEventListener("click", () => {
+        activeTab = "db"; statusFilter = "OUT_FOR_DELIVERY"; renderBadgesAndTabs();
+      });
+      $("kpi-delivered").addEventListener("click", () => {
+        activeTab = "db"; statusFilter = "DELIVERED"; renderBadgesAndTabs();
+      });
+      $("kpi-lockers").addEventListener("click", () => {
+        if (hasAdminAccess()) { activeTab = "lockers"; renderBadgesAndTabs(); }
+      });
+    }
+
+    function renderBadgesAndTabs() {
+      updateDashboardKpis();
+      const badges = $("role-badges-row");
+      clearEl(badges);
+      if (hasAdminAccess()) badges.appendChild(mkEl("span", "pill", "Administrator"));
+      if (hasSortingAccess()) badges.appendChild(mkEl("span", "pill pill-info", "Sortownia"));
+      if (hasCourierAccess()) badges.appendChild(mkEl("span", "pill pill-ok", "Kurier"));
+
+      const tabsEl = $("portal-tabs");
+      clearEl(tabsEl);
+      const defs = [{ id: "db", label: "Baza paczek (" + shipments.length + ")" }];
+      if (hasSortingAccess()) defs.push({ id: "sorting", label: "Sortownia" });
+      if (hasCourierAccess()) defs.push({ id: "courier", label: "Kurier" });
+      if (hasAdminAccess()) {
+        defs.push({ id: "lockers", label: "Automaty (" + lockers.length + ")" });
+        defs.push({ id: "team", label: "Zespół i role" });
+        defs.push({ id: "api", label: "API i Partnerzy" });
+      }
+
+      if (!defs.some((d) => d.id === activeTab)) activeTab = "db";
+
+      defs.forEach((d) => {
+        const b = mkEl("button", "tab-chip" + (activeTab === d.id ? " active" : ""), d.label);
+        b.type = "button";
+        b.addEventListener("click", () => {
+          activeTab = d.id;
+          renderBadgesAndTabs();
+          renderCurrentTab();
+        });
+        tabsEl.appendChild(b);
+      });
+
+      renderCurrentTab();
+    }
+
+    function renderCurrentTab() {
+      updateDashboardKpis();
+      $("tab-panel-db").classList.toggle("hidden", activeTab !== "db");
+      $("tab-panel-sorting").classList.toggle("hidden", activeTab !== "sorting");
+      $("tab-panel-courier").classList.toggle("hidden", activeTab !== "courier");
+      $("tab-panel-lockers").classList.toggle("hidden", activeTab !== "lockers");
+      $("tab-panel-team").classList.toggle("hidden", activeTab !== "team");
+      $("tab-panel-api").classList.toggle("hidden", activeTab !== "api");
+
+      if (activeTab === "db") renderDbList();
+      if (activeTab === "sorting") renderSortingList();
+      if (activeTab === "courier") renderCourierList();
+      if (activeTab === "lockers") renderLockersList();
+      if (activeTab === "team") renderTeamList();
+      if (activeTab === "api") {
+        renderPartnerKeys();
+        renderTutorialSection();
+      }
+    }
+
+    function buildShipmentCard(s, actionLabel, onAction) {
+      const card = mkEl("div", "parcel-card");
+      const top = mkEl("div", "row");
+      top.style.justifyContent = "space-between";
+      top.appendChild(mkEl("strong", "mono", s.trackingNumber || s.id));
+      top.appendChild(mkEl("span", statusPillClass(s.status), statusLabel(s.status)));
+      card.appendChild(top);
+
+      card.appendChild(mkEl("div", "muted", "Nadawca: " + (s.senderName || "-") + " (" + (s.senderCity || "-") + ")"));
+      card.appendChild(mkEl("div", "", "Odbiorca: " + (s.recipientName || "-") + " · " + (s.recipientStreet || "") + ", " + (s.recipientCity || "-")));
+
+      const meta = mkEl("div", "muted");
+      const codeStr = s.digitalCode ? ("Kod: " + s.digitalCode) : "PDF 100×150";
+      meta.textContent = (s.regionCode || "PL") + " → " + (s.destinationCode || s.recipientCity || "") + " · " + codeStr +
+        (s.assignedCourierName ? " · Kurier: " + s.assignedCourierName : "") +
+        (s.sourcePartner ? " · Partner: " + s.sourcePartner : "");
+      card.appendChild(meta);
+
+      if (actionLabel && onAction) {
+        const btn = mkEl("button", "btn btn-primary", actionLabel);
+        btn.type = "button";
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          onAction(s);
+        });
+        card.appendChild(btn);
+      }
+
+      card.addEventListener("click", () => openModal(s.trackingNumber || s.id));
+      return card;
+    }
+
+    function renderDbList() {
+      const filtersEl = $("db-status-filters");
+      clearEl(filtersEl);
+      const filterChips = [null, "CREATED", "RECEIVED_AT_SORTING", "OUT_FOR_DELIVERY", "DELIVERED", "FAILED_DELIVERY"];
+      filterChips.forEach((f) => {
+        const b = mkEl("button", "tab-chip" + (statusFilter === f ? " active" : ""), f ? statusLabel(f) : "Wszystkie");
+        b.type = "button";
+        b.addEventListener("click", () => {
+          statusFilter = f;
+          renderDbList();
+        });
+        filtersEl.appendChild(b);
+      });
+
+      const q = ($("db-search").value || "").trim().toLowerCase();
+      const listEl = $("db-list");
+      clearEl(listEl);
+      const filtered = shipments.filter((s) => {
+        if (statusFilter && s.status !== statusFilter) return false;
+        if (!q) return true;
+        return [s.trackingNumber, s.digitalCode, s.senderName, s.recipientName, s.senderCity, s.recipientCity, s.recipientPhone]
+          .some((val) => String(val || "").toLowerCase().includes(q));
+      });
+      if (!filtered.length) {
+        listEl.appendChild(mkEl("div", "card muted", "Brak przesyłek pasujących do filtra."));
+        return;
+      }
+      filtered.forEach((s) => listEl.appendChild(buildShipmentCard(s)));
+    }
+
+    function renderSortingList() {
+      const listEl = $("sorting-list");
+      clearEl(listEl);
+      if (!shipments.length) {
+        listEl.appendChild(mkEl("div", "card muted", "Brak przesyłek w bazie."));
+        return;
+      }
+      shipments.forEach((s) => {
+        listEl.appendChild(buildShipmentCard(s, "Oznacz: W sortowaniu", async (item) => {
+          await quickUpdateStatus(item, "SORTING", "Sortownia główna Zipp");
+        }));
+      });
+    }
+
+    function renderCourierList() {
+      const listEl = $("courier-list");
+      clearEl(listEl);
+      const allowed = shipments.filter((s) =>
+        hasAdminAccess() || ["RECEIVED_AT_HUB", "ASSIGNED_TO_COURIER", "OUT_FOR_DELIVERY", "FAILED_DELIVERY"].includes(s.status)
+      );
+      if (!allowed.length) {
+        listEl.appendChild(mkEl("div", "card muted", "Brak przesyłek gotowych do doręczenia."));
+        return;
+      }
+      allowed.forEach((s) => {
+        const nextSt = s.status === "OUT_FOR_DELIVERY" ? "DELIVERED" : "OUT_FOR_DELIVERY";
+        const lbl = nextSt === "DELIVERED" ? "Doręczono" : "Wydaj do doręczenia";
+        listEl.appendChild(buildShipmentCard(s, lbl, async (item) => {
+          await quickUpdateStatus(item, nextSt, item.recipientCity || "W trasie");
+        }));
+      });
+    }
+
+    async function quickUpdateStatus(s, newStatus, locText) {
+      try {
+        const id = s.trackingNumber || s.id;
+        const patch = {
+          status: newStatus,
+          currentLocationText: (locText || s.currentLocationText || "Zipp").slice(0, 180),
+          updatedAt: serverTimestamp(),
+        };
+        if (newStatus === "DELIVERED" && String(s.deliveryMethod || "").startsWith("LOCKER")) {
+          patch.pickupDeadlineAtMs = Math.floor(Date.now() + 72 * 3600 * 1000);
+        }
+        await updateDoc(doc(db, "shipments", id), patch);
+        showToast("Zmieniono status na: " + statusLabel(newStatus));
+      } catch (err) {
+        showToast("Błąd zmiany statusu: " + err.message);
+      }
+    }
+
+    function renderTeamList() {
+      const listEl = $("team-list");
+      clearEl(listEl);
+      if (!cloudUsers.length) {
+        listEl.appendChild(mkEl("div", "card muted", "Brak kont użytkowników w bazie."));
+        return;
+      }
+      cloudUsers.forEach((u) => {
+        const card = mkEl("div", "card");
+        const top = mkEl("div", "row");
+        top.style.justifyContent = "space-between";
+        const left = mkEl("div");
+        left.appendChild(mkEl("strong", "", u.fullName || u.email || u.userId));
+        left.appendChild(mkEl("div", "muted", u.email || u.userId));
+        top.appendChild(left);
+        const activeState = u.accountActive !== false;
+        top.appendChild(mkEl("span", "pill " + (activeState ? "pill-ok" : "pill-danger"), activeState ? "Aktywne" : "Wyłączone"));
+        card.appendChild(top);
+
+        const toggles = mkEl("div", "role-toggles");
+        const sortOn = Boolean(u.canSort || u.role === "SORTING_WORKER");
+        const courOn = Boolean(u.canDeliver || u.role === "COURIER");
+        const admOn = Boolean(u.adminAccess || u.role === "ADMIN");
+
+        const mkToggle = (label, isOn, onClick) => {
+          const b = mkEl("button", "toggle-btn" + (isOn ? " on" : ""), (isOn ? "✓ " : "") + label);
+          b.type = "button";
+          b.addEventListener("click", onClick);
+          return b;
+        };
+
+        toggles.appendChild(mkToggle("Sortownia", sortOn, () => saveUserPerms(u, !sortOn, courOn, admOn, activeState)));
+        toggles.appendChild(mkToggle("Kurier", courOn, () => saveUserPerms(u, sortOn, !courOn, admOn, activeState)));
+        toggles.appendChild(mkToggle("Administrator", admOn, () => saveUserPerms(u, sortOn, courOn, !admOn, activeState)));
+        toggles.appendChild(mkToggle(activeState ? "Konto aktywne" : "Odblokuj konto", activeState, () => saveUserPerms(u, sortOn, courOn, admOn, !activeState)));
+        card.appendChild(toggles);
+
+        const uid = u.id || u.userId;
+        const isSelf = currentFbUser && uid === currentFbUser.uid;
+        const isBoot = isBootstrapEmail(u.email);
+        if (!isSelf && !isBoot) {
+          const delBtn = mkEl("button", "btn btn-danger", "Usuń profil z bazy");
+          delBtn.type = "button";
+          delBtn.addEventListener("click", async () => {
+            if (!window.confirm("Usunąć profil " + (u.email || uid) + " z bazy Zipp?\nUwaga: to usuwa dane i uprawnienia w bazie. Jeśli ta osoba ponownie zaloguje się przez Google, utworzy nowe konto klienta. Aby trwale ją zablokować, wyłącz „Konto aktywne”.")) return;
+            try {
+              await deleteDoc(doc(db, "users", uid));
+              cloudUsers = cloudUsers.filter((item) => (item.id || item.userId) !== uid);
+              renderTeamList();
+              showToast("Usunięto profil z bazy: " + (u.email || uid));
+            } catch (err) {
+              showToast("Błąd usuwania konta: " + err.message);
+            }
+          });
+          card.appendChild(delBtn);
+        }
+        listEl.appendChild(card);
+      });
+    }
+
+    $("btn-wipe-other-users").addEventListener("click", async () => {
+      if (!hasAdminAccess()) return;
+      const targets = cloudUsers.filter((u) => {
+        const uid = u.id || u.userId;
+        const isSelf = currentFbUser && uid === currentFbUser.uid;
+        const isBoot = isBootstrapEmail(u.email);
+        return !isSelf && !isBoot;
+      });
+      if (!targets.length) {
+        showToast("Brak innych kont do usunięcia w bazie.");
+        return;
+      }
+      if (!window.confirm("Usunąć trwale " + targets.length + " pozostałych profili z bazy Firestore? (Twoje konto Admina pozostanie).")) return;
+      let removed = 0;
+      const removedIds = new Set();
+      for (const u of targets) {
+        const targetId = u.id || u.userId;
+        try {
+          await deleteDoc(doc(db, "users", targetId));
+          removedIds.add(targetId);
+          removed++;
+        } catch (err) {
+          showToast("Błąd przy " + (u.email || targetId) + ": " + err.message);
+        }
+      }
+      cloudUsers = cloudUsers.filter((item) => !removedIds.has(item.id || item.userId));
+      renderTeamList();
+      showToast("Usunięto profile z bazy: " + removed);
+    });
+
+    async function saveUserPerms(u, canSort, canDeliver, adminAccess, accountActive) {
+      const uid = u.id || u.userId;
+      if (currentFbUser && uid === currentFbUser.uid && !adminAccess &&
+          !isBootstrapEmail(currentFbUser.email)) {
+        showToast("Nie możesz odebrać sobie uprawnień Admina w tej sesji.");
+        return;
+      }
+      const primaryRole = adminAccess ? "ADMIN" : (canDeliver ? "COURIER" : (canSort ? "SORTING_WORKER" : "CUSTOMER"));
+      try {
+        await updateDoc(doc(db, "users", uid), {
+          role: primaryRole,
+          canSort: Boolean(canSort),
+          canDeliver: Boolean(canDeliver),
+          adminAccess: Boolean(adminAccess),
+          accountActive: Boolean(accountActive),
+          updatedAt: serverTimestamp(),
+        });
+        showToast("Zapisano role dla " + (u.fullName || u.email));
+      } catch (err) {
+        showToast("Błąd zapisu uprawnień: " + err.message);
+      }
+    }
+
+    function cityCoordsPl(city) {
+      const c = String(city || "").toLowerCase();
+      if (c.includes("warsz")) return [52.2297, 21.0122];
+      if (c.includes("krak")) return [50.0647, 19.9450];
+      if (c.includes("gda") || c.includes("gdy") || c.includes("sopot")) return [54.3520, 18.6466];
+      if (c.includes("wroc")) return [51.1079, 17.0385];
+      if (c.includes("pozn")) return [52.4064, 16.9252];
+      if (c.includes("katow")) return [50.2649, 19.0238];
+      if (c.includes("łód") || c.includes("lodz")) return [51.7592, 19.4560];
+      return [50.0619, 19.9369];
+    }
+
+    function sanitizeLockerCode(raw) {
+      return String(raw || "").trim().toUpperCase().replace(/\s+/g, "-").replace(/[^A-Z0-9_-]/g, "").slice(0, 32);
+    }
+
+    let lockersMap = null;
+    let lockersLayerGroup = null;
+    let draftMarker = null;
+
+    function clearLockerForm() {
+      ["lk-code", "lk-name", "lk-city", "lk-zip", "lk-street", "lk-lat", "lk-lng"].forEach((id) => {
+        const el = $(id);
+        if (el) el.value = "";
+      });
+      if (draftMarker && lockersMap) {
+        lockersMap.removeLayer(draftMarker);
+        draftMarker = null;
+      }
+    }
+
+    function fillLockerForm(lk, flyTo) {
+      $("lk-code").value = lk.code || lk.id || "";
+      $("lk-name").value = lk.name || "";
+      $("lk-city").value = lk.city || "";
+      $("lk-zip").value = lk.zip || "";
+      $("lk-street").value = lk.street || "";
+      if (Number.isFinite(Number(lk.lat)) && Number.isFinite(Number(lk.lng))) {
+        $("lk-lat").value = Number(lk.lat).toFixed(6);
+        $("lk-lng").value = Number(lk.lng).toFixed(6);
+        if (flyTo && lockersMap) {
+          lockersMap.flyTo([Number(lk.lat), Number(lk.lng)], 15, { duration: 0.7 });
+        }
+      }
+      if (draftMarker && lockersMap) {
+        lockersMap.removeLayer(draftMarker);
+        draftMarker = null;
+      }
+    }
+
+    function createPinIcon(label, variantClass) {
+      const wrap = document.createElement("div");
+      wrap.className = "zipp-pin" + (variantClass ? " " + variantClass : "");
+      const span = document.createElement("span");
+      span.textContent = label || "Z";
+      wrap.appendChild(span);
+      return window.L.divIcon({
+        className: "zipp-pin-wrap",
+        html: wrap.outerHTML,
+        iconSize: [34, 34],
+        iconAnchor: [17, 34],
+        popupAnchor: [0, -30],
+      });
+    }
+
+    function buildLockerPopupNode(lk) {
+      const isActive = lk.active !== false;
+      const box = mkEl("div", "lk-popup");
+
+      const head = mkEl("div", "lk-popup-head");
+      head.appendChild(mkEl("strong", "mono", lk.code || lk.id));
+      head.appendChild(mkEl("span", "pill " + (isActive ? "pill-ok" : "pill-danger"), isActive ? "Aktywny" : "Wyłączony"));
+      box.appendChild(head);
+
+      box.appendChild(mkEl("div", "", lk.name || "Automat Zipp"));
+      box.appendChild(mkEl("div", "muted", [lk.street, [lk.zip, lk.city].filter(Boolean).join(" ")].filter(Boolean).join(", ")));
+      box.appendChild(mkEl("div", "mono muted", Number(lk.lat || 0).toFixed(5) + ", " + Number(lk.lng || 0).toFixed(5)));
+
+      const actions = mkEl("div", "lk-popup-actions");
+      const editBtn = mkEl("button", "btn btn-primary", "Edytuj");
+      editBtn.type = "button";
+      editBtn.addEventListener("click", () => {
+        fillLockerForm(lk, false);
+        $("lk-name").focus();
+        showToast("Wczytano automat " + (lk.code || lk.id) + " do formularza.");
+      });
+      const toggleBtn = mkEl("button", "btn", isActive ? "Wyłącz" : "Aktywuj");
+      toggleBtn.type = "button";
+      toggleBtn.addEventListener("click", async () => {
+        try {
+          await updateDoc(doc(db, "lockers", lk.code || lk.id), { active: !isActive, updatedAt: serverTimestamp() });
+          showToast((!isActive ? "Aktywowano " : "Wyłączono ") + (lk.code || lk.id));
+        } catch (err) {
+          showToast("Błąd: " + err.message);
+        }
+      });
+      const delBtn = mkEl("button", "btn btn-danger", "Usuń");
+      delBtn.type = "button";
+      delBtn.addEventListener("click", async () => {
+        if (!window.confirm("Usunąć automat " + (lk.code || lk.id) + "?")) return;
+        try {
+          await deleteDoc(doc(db, "lockers", lk.code || lk.id));
+          showToast("Usunięto automat " + (lk.code || lk.id));
+        } catch (err) {
+          showToast("Błąd usuwania: " + err.message);
+        }
+      });
+      actions.appendChild(editBtn);
+      actions.appendChild(toggleBtn);
+      actions.appendChild(delBtn);
+      box.appendChild(actions);
+      return box;
+    }
+
+    function placeDraftPin(lat, lng, autoReverse) {
+      if (!lockersMap || !window.L) return;
+      const latF = Math.round(lat * 1_000_000) / 1_000_000;
+      const lngF = Math.round(lng * 1_000_000) / 1_000_000;
+      $("lk-lat").value = latF.toFixed(6);
+      $("lk-lng").value = lngF.toFixed(6);
+      if (draftMarker) {
+        draftMarker.setLatLng([latF, lngF]);
+      } else {
+        draftMarker = window.L.marker([latF, lngF], {
+          icon: createPinIcon("+", "zipp-pin-draft"),
+          draggable: true,
+        }).addTo(lockersMap);
+        draftMarker.on("dragend", () => {
+          const p = draftMarker.getLatLng();
+          placeDraftPin(p.lat, p.lng, true);
+        });
+      }
+      const draftPopup = mkEl("div", "lk-popup");
+      draftPopup.appendChild(mkEl("strong", "", "Nowa lokalizacja automatu"));
+      draftPopup.appendChild(mkEl("div", "mono muted", latF.toFixed(5) + ", " + lngF.toFixed(5)));
+      draftPopup.appendChild(mkEl("div", "muted", "Uzupełnij kod i nazwę w formularzu poniżej i kliknij „Zapisz automat w bazie”."));
+      draftMarker.bindPopup(draftPopup).openPopup();
+
+      if (autoReverse) {
+        fetch("https://nominatim.openstreetmap.org/reverse?format=jsonv2&accept-language=pl&lat=" + encodeURIComponent(latF) + "&lon=" + encodeURIComponent(lngF))
+          .then((r) => (r.ok ? r.json() : null))
+          .then((geo) => {
+            if (!geo || !geo.address) return;
+            const a = geo.address;
+            const city = a.city || a.town || a.village || a.municipality || "";
+            const road = [a.road || a.pedestrian || a.suburb || "", a.house_number || ""].filter(Boolean).join(" ").trim();
+            const zip = a.postcode || "";
+            if (city && !$("lk-city").value.trim()) $("lk-city").value = city;
+            if (road && !$("lk-street").value.trim()) $("lk-street").value = road;
+            if (zip && !$("lk-zip").value.trim()) $("lk-zip").value = zip;
+            if (city && !$("lk-code").value.trim()) {
+              const prefix = city.toUpperCase()
+                .replace(/Ą/g, "A").replace(/Ć/g, "C").replace(/Ę/g, "E").replace(/Ł/g, "L")
+                .replace(/Ń/g, "N").replace(/Ó/g, "O").replace(/Ś/g, "S").replace(/[ŹŻ]/g, "Z")
+                .replace(/[^A-Z]/g, "").slice(0, 3).padEnd(3, "X");
+              const num = String(lockers.filter((x) => String(x.code || "").startsWith(prefix)).length + 1).padStart(2, "0");
+              $("lk-code").value = prefix + "-" + num;
+            }
+            if (!$("lk-name").value.trim() && (road || city)) {
+              $("lk-name").value = "Automat Zipp " + (road || city);
+            }
+          })
+          .catch(() => {});
+      }
+    }
+
+    function ensureLockersMap() {
+      const container = $("lockers-map");
+      if (!container) return;
+      if (activeTab !== "lockers") {
+        const countEl = $("lockers-map-count");
+        if (countEl) countEl.textContent = lockers.length + " punktów na mapie";
+        return;
+      }
+      if (!window.L) {
+        clearEl(container);
+        const fallback = mkEl("div", "muted", "Nie udało się załadować biblioteki mapy OpenStreetMap (Leaflet). Sprawdź połączenie internetowe.");
+        fallback.style.padding = "20px";
+        container.appendChild(fallback);
+        return;
+      }
+      if (!lockersMap) {
+        lockersMap = window.L.map(container, {
+          center: [52.0693, 19.4803],
+          zoom: 6,
+          minZoom: 5,
+          maxZoom: 19,
+        });
+        window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          attribution: "&copy; OpenStreetMap",
+          maxZoom: 19,
+        }).addTo(lockersMap);
+        lockersLayerGroup = window.L.layerGroup().addTo(lockersMap);
+        lockersMap.on("click", (e) => {
+          placeDraftPin(e.latlng.lat, e.latlng.lng, true);
+        });
+      }
+      syncLockersMap();
+      setTimeout(() => {
+        if (lockersMap) lockersMap.invalidateSize();
+      }, 120);
+    }
+
+    function syncLockersMap() {
+      const countEl = $("lockers-map-count");
+      if (countEl) countEl.textContent = lockers.length + " punktów na mapie";
+      if (!lockersMap || !lockersLayerGroup || !window.L) return;
+      lockersLayerGroup.clearLayers();
+      lockers.forEach((lk) => {
+        const lat = Number(lk.lat);
+        const lng = Number(lk.lng);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+        const isActive = lk.active !== false;
+        const marker = window.L.marker([lat, lng], {
+          icon: createPinIcon("Z", isActive ? "" : "zipp-pin-off"),
+        });
+        marker.bindPopup(buildLockerPopupNode(lk));
+        lockersLayerGroup.addLayer(marker);
+      });
+    }
+
+    function renderLockersList() {
+      ensureLockersMap();
+      const listEl = $("lockers-list");
+      if (!listEl) return;
+      clearEl(listEl);
+      if (!lockers.length) {
+        listEl.appendChild(mkEl("div", "card muted", "Brak automatów paczkowych w bazie. Kliknij na mapie Polski powyżej albo kliknij „Dodaj 5 startowych automatów”."));
+        return;
+      }
+      lockers.forEach((lk) => {
+        const card = mkEl("div", "card");
+        const top = mkEl("div", "row");
+        top.style.justifyContent = "space-between";
+        top.appendChild(mkEl("strong", "mono", lk.code || lk.id));
+        const isActive = lk.active !== false;
+        top.appendChild(mkEl("span", "pill " + (isActive ? "pill-ok" : "pill-danger"), isActive ? "Aktywny" : "Wyłączony"));
+        card.appendChild(top);
+        card.appendChild(mkEl("div", "", lk.name || "-"));
+        card.appendChild(mkEl("div", "muted", [lk.street, [lk.zip, lk.city].filter(Boolean).join(" ")].filter(Boolean).join(", ")));
+        if (Number.isFinite(Number(lk.lat)) && Number.isFinite(Number(lk.lng))) {
+          card.appendChild(mkEl("div", "mono muted", Number(lk.lat).toFixed(5) + ", " + Number(lk.lng).toFixed(5)));
+        }
+
+        const actions = mkEl("div", "row");
+        const mapBtn = mkEl("button", "btn", "Pokaż na mapie");
+        mapBtn.type = "button";
+        mapBtn.addEventListener("click", () => {
+          ensureLockersMap();
+          if (lockersMap && Number.isFinite(Number(lk.lat)) && Number.isFinite(Number(lk.lng))) {
+            lockersMap.flyTo([Number(lk.lat), Number(lk.lng)], 15, { duration: 0.7 });
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }
+        });
+        const editBtn = mkEl("button", "btn", "Edytuj");
+        editBtn.type = "button";
+        editBtn.addEventListener("click", () => {
+          fillLockerForm(lk, true);
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        });
+        const toggleBtn = mkEl("button", "btn", isActive ? "Wyłącz" : "Aktywuj");
+        toggleBtn.type = "button";
+        toggleBtn.addEventListener("click", async () => {
+          try {
+            await updateDoc(doc(db, "lockers", lk.code || lk.id), { active: !isActive, updatedAt: serverTimestamp() });
+            showToast((!isActive ? "Aktywowano " : "Wyłączono ") + (lk.code || lk.id));
+          } catch (err) {
+            showToast("Błąd: " + err.message);
+          }
+        });
+        const delBtn = mkEl("button", "btn btn-danger", "Usuń");
+        delBtn.type = "button";
+        delBtn.addEventListener("click", async () => {
+          if (!window.confirm("Usunąć automat " + (lk.code || lk.id) + "?")) return;
+          try {
+            await deleteDoc(doc(db, "lockers", lk.code || lk.id));
+            showToast("Usunięto automat " + (lk.code || lk.id));
+          } catch (err) {
+            showToast("Błąd usuwania: " + err.message);
+          }
+        });
+        actions.appendChild(mapBtn);
+        actions.appendChild(editBtn);
+        actions.appendChild(toggleBtn);
+        actions.appendChild(delBtn);
+        card.appendChild(actions);
+        listEl.appendChild(card);
+      });
+    }
+
+    $("btn-map-fit-pl").addEventListener("click", () => {
+      ensureLockersMap();
+      if (!lockersMap) return;
+      lockersMap.flyTo([52.0693, 19.4803], 6, { duration: 0.6 });
+    });
+
+    $("btn-locker-clear").addEventListener("click", clearLockerForm);
+
+    $("btn-locker-geocode").addEventListener("click", async () => {
+      const q = [$("lk-street").value, $("lk-zip").value, $("lk-city").value, "Polska"].map((s) => String(s || "").trim()).filter(Boolean).join(", ");
+      if (q.length < 8) {
+        showToast("Wpisz najpierw miasto (oraz ulicę) i spróbuj ponownie.");
+        return;
+      }
+      try {
+        const resp = await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=pl&q=" + encodeURIComponent(q));
+        const rows = resp.ok ? await resp.json() : [];
+        if (!Array.isArray(rows) || !rows.length) {
+          showToast("Nie znaleziono adresu na mapie OpenStreetMap — kliknij ręcznie na mapie.");
+          return;
+        }
+        const lat = Number(rows[0].lat);
+        const lng = Number(rows[0].lon);
+        ensureLockersMap();
+        if (lockersMap) {
+          lockersMap.flyTo([lat, lng], 16, { duration: 0.7 });
+          placeDraftPin(lat, lng, false);
+          showToast("Zaznaczono lokalizację na mapie Polski.");
+        }
+      } catch {
+        showToast("Błąd geokodowania — kliknij lokalizację bezpośrednio na mapie.");
+      }
+    });
+
+    $("btn-locker-save").addEventListener("click", async () => {
+      if (!hasAdminAccess()) return;
+      const code = sanitizeLockerCode($("lk-code").value);
+      const name = ($("lk-name").value || "").trim().slice(0, 120);
+      const city = ($("lk-city").value || "").trim().slice(0, 80);
+      const zip = ($("lk-zip").value || "").trim().slice(0, 20);
+      const street = ($("lk-street").value || "").trim().slice(0, 180);
+      if (code.length < 2 || name.length < 2 || city.length < 2 || street.length < 2) {
+        showToast("Uzupełnij kod, nazwę, miasto oraz ulicę automatu.");
+        return;
+      }
+      const rawLat = parseFloat($("lk-lat").value);
+      const rawLng = parseFloat($("lk-lng").value);
+      const [fallbackLat, fallbackLng] = cityCoordsPl(city);
+      const lat = Number.isFinite(rawLat) && rawLat >= -90 && rawLat <= 90 ? Math.round(rawLat * 1_000_000) / 1_000_000 : fallbackLat;
+      const lng = Number.isFinite(rawLng) && rawLng >= -180 && rawLng <= 180 ? Math.round(rawLng * 1_000_000) / 1_000_000 : fallbackLng;
+      try {
+        await setDoc(doc(db, "lockers", code), {
+          code,
+          name,
+          city,
+          zip,
+          street,
+          lat,
+          lng,
+          active: true,
+          updatedAt: serverTimestamp(),
+        });
+        clearLockerForm();
+        if (lockersMap) lockersMap.flyTo([lat, lng], 13, { duration: 0.6 });
+        showToast("Zapisano automat " + code + " na mapie!");
+      } catch (err) {
+        showToast("Błąd zapisu automatu: " + err.message);
+      }
+    });
+
+    $("btn-locker-seed").addEventListener("click", async () => {
+      if (!hasAdminAccess()) return;
+      const defaults = [
+        { code: "KRK-01", name: "Automat Zipp Rynek Główny", city: "Kraków", zip: "31-042", street: "ul. Floriańska 12", lat: 50.0631, lng: 19.9395 },
+        { code: "WAW-01", name: "Automat Zipp Metro Centrum", city: "Warszawa", zip: "00-110", street: "ul. Marszałkowska 104", lat: 52.2304, lng: 21.0108 },
+        { code: "WRO-01", name: "Automat Zipp Dworzec Główny", city: "Wrocław", zip: "50-085", street: "ul. Piłsudskiego 105", lat: 51.0989, lng: 17.0365 },
+        { code: "GDN-01", name: "Automat Zipp Wrzeszcz", city: "Gdańsk", zip: "80-244", street: "al. Grunwaldzka 82", lat: 54.3792, lng: 18.6063 },
+        { code: "POZ-01", name: "Automat Zipp Stary Browar", city: "Poznań", zip: "61-888", street: "ul. Półwiejska 42", lat: 52.4018, lng: 16.9277 },
+      ];
+      try {
+        for (const item of defaults) {
+          await setDoc(doc(db, "lockers", item.code), {
+            ...item,
+            active: true,
+            updatedAt: serverTimestamp(),
+          });
+        }
+        showToast("Dodano 5 startowych automatów Zipp na mapie Polski.");
+      } catch (err) {
+        showToast("Błąd dodawania automatów: " + err.message);
+      }
+    });
+
+    async function callPartnerKeysApi(payload) {
+      if (!currentFbUser) throw new Error("Wymagane logowanie.");
+      const idToken = await currentFbUser.getIdToken();
+      const resp = await fetch("/api/partner-keys", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": "Bearer " + idToken,
+        },
+        body: JSON.stringify(payload),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.ok) {
+        throw new Error(data.error || ("Błąd API (" + resp.status + ")"));
+      }
+      return data;
+    }
+
+    async function loadPartnerKeys() {
+      if (!hasAdminAccess()) return;
+      try {
+        const res = await callPartnerKeysApi({ action: "list_keys" });
+        partnerKeys = Array.isArray(res.keys) ? res.keys : [];
+        if (activeTab === "api") renderPartnerKeys();
+      } catch (err) {
+        console.warn("partner-keys:", err);
+      }
+    }
+
+    function renderPartnerKeys() {
+      const listEl = $("api-keys-list");
+      if (!listEl) return;
+      clearEl(listEl);
+      if (!partnerKeys.length) {
+        listEl.appendChild(mkEl("div", "card muted", "Brak wygenerowanych kluczy API partnerów."));
+        return;
+      }
+      partnerKeys.forEach((k) => {
+        const card = mkEl("div", "card");
+        const top = mkEl("div", "row");
+        top.style.justifyContent = "space-between";
+        top.appendChild(mkEl("strong", "", k.partnerName));
+        top.appendChild(mkEl("span", "pill " + (k.active ? "pill-ok" : "pill-danger"), k.active ? "Aktywny" : "Wyłączony"));
+        card.appendChild(top);
+        card.appendChild(mkEl("div", "mono muted", k.keyPrefix));
+        card.appendChild(mkEl("div", "muted", "Konto Zipp: " + k.partnerEmail + " · Utworzono paczek: " + (k.shipmentsCreatedCount || 0)));
+        card.appendChild(mkEl("div", "muted", "Nadawca: " + [k.senderName, k.senderStreet, k.senderZip, k.senderCity].filter(Boolean).join(", ")));
+
+        const perms = mkEl("div", "row");
+        perms.appendChild(mkEl("span", "pill pill-ok", "Paczki: odczyt + tworzenie"));
+        perms.appendChild(mkEl("span", "pill pill-info", "Automaty: podgląd na mapie"));
+        perms.appendChild(mkEl("span", "pill " + (k.canManageLockers ? "pill-warn" : ""), k.canManageLockers ? "Automaty: edycja/dodawanie WŁ." : "Automaty: tylko odczyt"));
+        card.appendChild(perms);
+
+        const actions = mkEl("div", "row");
+        const lockerPermBtn = mkEl("button", "btn", k.canManageLockers ? "Zabierz edycję automatów" : "Pozwól zarządzać automatami");
+        lockerPermBtn.type = "button";
+        lockerPermBtn.addEventListener("click", async () => {
+          try {
+            await callPartnerKeysApi({ action: "toggle_lockers_permission", keyId: k.id, canManageLockers: !k.canManageLockers });
+            await loadPartnerKeys();
+            showToast(k.canManageLockers ? "Wyłączono edycję automatów dla tego klucza." : "Włączono zarządzanie automatami dla tego klucza.");
+          } catch (err) {
+            showToast(err.message);
+          }
+        });
+        const toggleBtn = mkEl("button", "btn", k.active ? "Wyłącz klucz" : "Aktywuj klucz");
+        toggleBtn.type = "button";
+        toggleBtn.addEventListener("click", async () => {
+          try {
+            await callPartnerKeysApi({ action: "toggle_key", keyId: k.id, active: !k.active });
+            await loadPartnerKeys();
+            showToast(k.active ? "Wyłączono klucz API." : "Aktywowano klucz API.");
+          } catch (err) {
+            showToast(err.message);
+          }
+        });
+        const delBtn = mkEl("button", "btn btn-danger", "Usuń");
+        delBtn.type = "button";
+        delBtn.addEventListener("click", async () => {
+          if (!window.confirm("Usunąć klucz API dla " + k.partnerName + "? Strona przestanie automatycznie tworzyć paczki.")) return;
+          try {
+            await callPartnerKeysApi({ action: "delete_key", keyId: k.id });
+            await loadPartnerKeys();
+            showToast("Usunięto klucz API.");
+          } catch (err) {
+            showToast(err.message);
+          }
+        });
+        actions.appendChild(lockerPermBtn);
+        actions.appendChild(toggleBtn);
+        actions.appendChild(delBtn);
+        card.appendChild(actions);
+        listEl.appendChild(card);
+      });
+    }
+
+    function getTutorialSnippet(lang) {
+      const shipUrl = "https://zippaplikacja.vercel.app/api/partner-shipments";
+      const lockerUrl = "https://zippaplikacja.vercel.app/api/partner-lockers";
+      const keyPlaceholder = lastGeneratedRawKey ? lastGeneratedRawKey : "TWÓJ_KLUCZ_ZIPP_LIVE";
+      if (lang === "node") {
+        return [
+          "// Backend strony drukarni (np. Vercel /api/zamowienie.js lub Express)",
+          "// W zmiennych środowiskowych serwera ustaw: ZIPP_API_KEY=" + (lastGeneratedRawKey ? keyPlaceholder : "zipp_live_..."),
+          "",
+          "// 1) Utwórz przesyłkę po kliknięciu 'Zamów wydruk'",
+          "export async function wyslijPaczkeDoZipp(zamowienie) {",
+          "  if (zamowienie.dostawa !== 'zipp') return null;",
+          "  const resp = await fetch('" + shipUrl + "', {",
+          "    method: 'POST',",
+          "    headers: {",
+          "      'Content-Type': 'application/json',",
+          "      'Authorization': 'Bearer ' + process.env.ZIPP_API_KEY",
+          "    },",
+          "    body: JSON.stringify({",
+          "      recipientName: zamowienie.imieNazwisko,       // np. 'Kacper Raźny'",
+          "      recipientCompany: zamowienie.firma || '',   // opcjonalnie",
+          "      recipientEmail: zamowienie.email,           // e-mail klienta",
+          "      recipientPhone: zamowienie.telefon,         // np. '787812680'",
+          "      recipientStreet: zamowienie.ulica,          // opcjonalnie jeśli podajesz lockerCode",
+          "      recipientZip: zamowienie.kodPocztowy,",
+          "      recipientCity: zamowienie.miasto,",
+          "      lockerCode: zamowienie.kodAutomatu || '',   // np. 'KRK-01' z mapy OSM",
+          "      notes: zamowienie.uwagiDlaKuriera || '',",
+          "      externalOrderId: String(zamowienie.id),",
+          "      deliveryMethod: zamowienie.kodAutomatu ? 'LOCKER_STANDARD' : 'COURIER_STANDARD',",
+          "      pricePln: 9.99",
+          "    })",
+          "  });",
+          "  return resp.json(); // { trackingNumber, status, destinationCode, digitalCode, ... }",
+          "}",
+          "",
+          "// 2) Pobierz listę WSZYSTKICH paczek drukarni (np. do panelu drukarni)",
+          "export async function pobierzPaczkiZipp(status = '') {",
+          "  const qs = status ? '?status=' + encodeURIComponent(status) : '';",
+          "  const resp = await fetch('" + shipUrl + "' + qs, {",
+          "    headers: { 'Authorization': 'Bearer ' + process.env.ZIPP_API_KEY }",
+          "  });",
+          "  return resp.json(); // { count, shipments: [...] }",
+          "}",
+        ].join("\n");
+      }
+      if (lang === "map") {
+        return [
+          "<!-- Mapa Polski OpenStreetMap (Leaflet) z automatami Zipp -->",
+          "<!-- UWAGA: W produkcji pobieraj /api/partner-lockers przez swój backend proxy, żeby nie wystawiać klucza API w przeglądarce! -->",
+          "<link rel=\"stylesheet\" href=\"https://unpkg.com/leaflet@1.9.4/dist/leaflet.css\" />",
+          "<script src=\"https://unpkg.com/leaflet@1.9.4/dist/leaflet.js\"><\/script>",
+          "<div id=\"zipp-osm-map\" style=\"height:420px;border-radius:16px;\"></div>",
+          "<script>",
+          "  const map = L.map('zipp-osm-map').setView([52.0693, 19.4803], 6);",
+          "  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {",
+          "    attribution: '&copy; OpenStreetMap'",
+          "  }).addTo(map);",
+          "",
+          "  // Proxy na Twoim serwerze przekazuje Authorization: Bearer process.env.ZIPP_API_KEY",
+          "  fetch('/api/zipp-lockers-proxy')",
+          "    .then((r) => r.json())",
+          "    .then(({ lockers }) => {",
+          "      lockers.forEach((lk) => {",
+          "        const pin = L.divIcon({",
+          "          className: '',",
+          "          html: '<div style=\"width:28px;height:28px;border-radius:50%;background:#FF5B1F;border:2px solid #fff;color:#fff;font-weight:800;display:grid;place-items:center;box-shadow:0 4px 12px rgba(255,91,31,.45);\">Z</div>',",
+          "          iconSize: [28, 28], iconAnchor: [14, 14]",
+          "        });",
+          "        const popup = document.createElement('div');",
+          "        const t = document.createElement('strong'); t.textContent = lk.code + ' · ' + lk.name;",
+          "        const a = document.createElement('div'); a.textContent = lk.street + ', ' + lk.zip + ' ' + lk.city;",
+          "        const b = document.createElement('button'); b.textContent = 'Wybierz ten automat';",
+          "        b.onclick = () => window.wybranyAutomatZipp = lk.code;",
+          "        popup.append(t, a, b);",
+          "        L.marker([lk.lat, lk.lng], { icon: pin }).addTo(map).bindPopup(popup);",
+          "      });",
+          "    });",
+          "<\/script>",
+        ].join("\n");
+      }
+      if (lang === "lockers_api") {
+        return [
+          "// Zarządzanie automatami przez API (wymaga zaznaczenia uprawnienia 'Zarządzanie automatami' na kluczu!)",
+          "",
+          "// 1) Lista automatów (działa dla każdego aktywnego klucza API)",
+          "const listResp = await fetch('" + lockerUrl + "?city=Kraków', {",
+          "  headers: { 'Authorization': 'Bearer ' + process.env.ZIPP_API_KEY }",
+          "});",
+          "",
+          "// 2) Dodaj / zaktualizuj automat na mapie Polski (POST)",
+          "await fetch('" + lockerUrl + "', {",
+          "  method: 'POST',",
+          "  headers: {",
+          "    'Content-Type': 'application/json',",
+          "    'Authorization': 'Bearer ' + process.env.ZIPP_API_KEY",
+          "  },",
+          "  body: JSON.stringify({",
+          "    code: 'KRK-02',",
+          "    name: 'Automat Zipp Galeria Kazimierz',",
+          "    city: 'Kraków',",
+          "    zip: '31-535',",
+          "    street: 'ul. Podgórska 34',",
+          "    lat: 50.0537,",
+          "    lng: 19.9548,",
+          "    active: true",
+          "  })",
+          "});",
+          "",
+          "// 3) Wyłącz lub przesuń automat (PATCH)",
+          "await fetch('" + lockerUrl + "', {",
+          "  method: 'PATCH',",
+          "  headers: {",
+          "    'Content-Type': 'application/json',",
+          "    'Authorization': 'Bearer ' + process.env.ZIPP_API_KEY",
+          "  },",
+          "  body: JSON.stringify({ code: 'KRK-02', active: false })",
+          "});",
+          "",
+          "// 4) Usuń automat (DELETE)",
+          "await fetch('" + lockerUrl + "?code=KRK-02', {",
+          "  method: 'DELETE',",
+          "  headers: { 'Authorization': 'Bearer ' + process.env.ZIPP_API_KEY }",
+          "});",
+        ].join("\n");
+      }
+      if (lang === "php") {
+        return [
+          "<?php",
+          "// Kod PHP na serwerze drukarni po kliknięciu 'Zamów wydruk'",
+          "$apiKey = getenv('ZIPP_API_KEY');",
+          "$payload = json_encode([",
+          "  'recipientName'    => $_POST['imie_nazwisko'],",
+          "  'recipientCompany' => $_POST['firma'] ?? '',",
+          "  'recipientEmail'   => $_POST['email'],",
+          "  'recipientPhone'   => $_POST['telefon'],",
+          "  'recipientStreet'  => $_POST['ulica'] ?? '',",
+          "  'recipientZip'     => $_POST['kod_pocztowy'] ?? '',",
+          "  'recipientCity'    => $_POST['miasto'] ?? '',",
+          "  'lockerCode'       => $_POST['kod_automatu'] ?? '',",
+          "  'notes'            => $_POST['uwagi_kurier'] ?? '',",
+          "  'externalOrderId'  => (string) $orderId,",
+          "  'deliveryMethod'   => !empty($_POST['kod_automatu']) ? 'LOCKER_STANDARD' : 'COURIER_STANDARD',",
+          "  'pricePln'         => 9.99,",
+          "]);",
+          "",
+          "$ch = curl_init('" + shipUrl + "');",
+          "curl_setopt_array($ch, [",
+          "  CURLOPT_RETURNTRANSFER => true,",
+          "  CURLOPT_POST => true,",
+          "  CURLOPT_HTTPHEADER => [",
+          "    'Content-Type: application/json',",
+          "    'Authorization: Bearer ' . $apiKey,",
+          "  ],",
+          "  CURLOPT_POSTFIELDS => $payload,",
+          "]);",
+          "$response = json_decode(curl_exec($ch), true);",
+          "curl_close($ch);",
+          "// $response['trackingNumber'] zawiera numer listu Zipp",
+        ].join("\n");
+      }
+      return [
+        "# 1) Lista automatów paczkowych Zipp:",
+        "curl -H 'Authorization: Bearer " + keyPlaceholder + "' '" + lockerUrl + "'",
+        "",
+        "# 2) Lista wszystkich paczek na koncie drukarni:",
+        "curl -H 'Authorization: Bearer " + keyPlaceholder + "' '" + shipUrl + "'",
+        "",
+        "# 3) Utwórz nową paczkę (test):",
+        "curl -X POST '" + shipUrl + "' \\",
+        "  -H 'Content-Type: application/json' \\",
+        "  -H 'Authorization: Bearer " + keyPlaceholder + "' \\",
+        "  -d '{",
+        "    \"recipientName\": \"Kacper Raźny\",",
+        "    \"recipientEmail\": \"wekman613@gmail.com\",",
+        "    \"recipientPhone\": \"787812680\",",
+        "    \"recipientStreet\": \"ul. Przyjazna 8\",",
+        "    \"recipientZip\": \"32-010\",",
+        "    \"recipientCity\": \"Karniów\",",
+        "    \"notes\": \"Uwagi z formularza drukarni\",",
+        "    \"externalOrderId\": \"DRUK-1024\",",
+        "    \"deliveryMethod\": \"COURIER_STANDARD\",",
+        "    \"pricePln\": 9.99",
+        "  }'",
+      ].join("\n");
+    }
+
+    function renderTutorialSection() {
+      const tabsEl = $("tutorial-lang-tabs");
+      const codeEl = $("tutorial-code-box");
+      if (!tabsEl || !codeEl) return;
+      clearEl(tabsEl);
+      [
+        { id: "node", label: "Node.js (Paczki i statusy)" },
+        { id: "map", label: "Mapa automatów OSM (HTML+JS)" },
+        { id: "lockers_api", label: "Zarządzanie automatami (API)" },
+        { id: "php", label: "PHP / WordPress" },
+        { id: "curl", label: "cURL (Test)" },
+      ].forEach((t) => {
+        const b = mkEl("button", "tab-chip" + (tutorialLang === t.id ? " active" : ""), t.label);
+        b.type = "button";
+        b.addEventListener("click", () => {
+          tutorialLang = t.id;
+          renderTutorialSection();
+        });
+        tabsEl.appendChild(b);
+      });
+      codeEl.textContent = getTutorialSnippet(tutorialLang);
+    }
+
+    $("btn-api-create-key").addEventListener("click", async () => {
+      if (!hasAdminAccess()) return;
+      try {
+        const res = await callPartnerKeysApi({
+          action: "create_key",
+          partnerName: $("api-partner-name").value,
+          partnerEmail: $("api-partner-email").value,
+          senderName: $("api-sender-name").value,
+          senderStreet: $("api-sender-street").value,
+          senderZip: $("api-sender-zip").value,
+          senderCity: $("api-sender-city").value,
+          senderPhone: $("api-sender-phone").value,
+          canManageLockers: Boolean($("api-can-manage-lockers").checked),
+        });
+        lastGeneratedRawKey = res.apiKey || "";
+        $("api-new-key-value").textContent = lastGeneratedRawKey;
+        $("api-new-key-banner").classList.remove("hidden");
+        renderTutorialSection();
+        await loadPartnerKeys();
+        showToast("Wygenerowano klucz API dla partnera!");
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+
+    $("btn-api-refresh-keys").addEventListener("click", async () => {
+      await loadPartnerKeys();
+      showToast("Odświeżono listę kluczy API.");
+    });
+
+    $("btn-api-copy-new").addEventListener("click", () => {
+      if (!lastGeneratedRawKey) return;
+      navigator.clipboard?.writeText(lastGeneratedRawKey).then(() => showToast("Skopiowano klucz API!"));
+    });
+
+    $("btn-copy-tutorial-code").addEventListener("click", () => {
+      const text = getTutorialSnippet(tutorialLang);
+      navigator.clipboard?.writeText(text).then(() => showToast("Skopiowano kod integracji!"));
+    });
+
+    function openModal(id) {
+      selectedShipmentId = id;
+      $("modal-backdrop").classList.remove("hidden");
+      renderModalFor(id);
+    }
+
+    function closeModal() {
+      selectedShipmentId = null;
+      $("modal-backdrop").classList.add("hidden");
+    }
+
+    function renderModalFor(id) {
+      const s = shipments.find((item) => (item.trackingNumber || item.id) === id);
+      if (!s) { closeModal(); return; }
+
+      $("m-tracking").textContent = s.trackingNumber || id;
+      $("m-subline").textContent = statusLabel(s.status) + " · " + (s.deliveryMethod || "") + " · " + (s.pricePln ?? 0) + " zł";
+      $("m-sender-name").textContent = s.senderName || "-";
+      $("m-sender-addr").textContent = [s.senderStreet, [s.senderZip, s.senderCity].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+      $("m-sender-contact").textContent = [s.senderPhone ? "tel. " + s.senderPhone : "", s.senderEmail].filter(Boolean).join(" · ");
+
+      $("m-recipient-name").textContent = s.recipientName || "-";
+      $("m-recipient-addr").textContent = [s.recipientStreet, [s.recipientZip, s.recipientCity].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+      $("m-recipient-contact").textContent = [s.recipientPhone ? "tel. " + s.recipientPhone : "", s.recipientEmail].filter(Boolean).join(" · ");
+
+      // Label preview
+      $("lbl-region").textContent = s.regionCode || "PL";
+      $("lbl-method").textContent = String(s.deliveryMethod || "ZIPP").replace(/_/g, " ");
+      $("lbl-dest").textContent = s.destinationCode || s.recipientCity || "-";
+      $("lbl-cod").textContent = Number(s.codAmountPln || 0) > 0 ? Number(s.codAmountPln).toFixed(2) + " zł" : "brak";
+      $("lbl-size").textContent = s.parcelSize || "B";
+      $("lbl-weight").textContent = (s.weightKg ?? 1) + " kg";
+      $("lbl-rec-name").textContent = s.recipientName || "-";
+      $("lbl-rec-street").textContent = s.recipientStreet || "";
+      $("lbl-rec-city").textContent = [s.recipientZip, s.recipientCity].filter(Boolean).join(" ");
+      $("lbl-rec-phone").textContent = "tel. " + (s.recipientPhone || "brak");
+      $("lbl-fragile").classList.toggle("hidden", !s.fragile);
+      $("lbl-snd-line").textContent = [s.senderName, s.senderStreet, [s.senderZip, s.senderCity].filter(Boolean).join(" ")].filter(Boolean).join(" · ");
+      $("lbl-tracking-line").textContent = (s.trackingNumber || id) + (s.digitalCode ? (" · KOD: " + s.digitalCode) : "");
+      $("lbl-notes-line").textContent = s.notes ? ("Uwagi: " + s.notes) : (s.physicalLabelAttached ? "Etykieta fizyczna potwierdzona" : "");
+
+      const sel = $("m-status-select");
+      clearEl(sel);
+      const allowedList = hasAdminAccess()
+        ? STATUSES
+        : STATUSES.filter((st) =>
+            (hasSortingAccess() && SORTING_ALLOWED.has(st.id)) ||
+            (hasCourierAccess() && COURIER_ALLOWED.has(st.id)) ||
+            st.id === s.status
+          );
+      allowedList.forEach((st) => {
+        const opt = mkEl("option", "", st.label);
+        opt.value = st.id;
+        if (st.id === s.status) opt.selected = true;
+        sel.appendChild(opt);
+      });
+
+      $("m-location-input").value = s.currentLocationText || "";
+      $("m-courier-input").value = s.assignedCourierName || "";
+      $("m-notes-input").value = s.notes || "";
+      $("m-notes-input").classList.toggle("hidden", !hasAdminAccess());
+      $("m-courier-input").classList.toggle("hidden", !hasAdminAccess() && !hasSortingAccess());
+      $("m-delete-btn").classList.toggle("hidden", !hasAdminAccess());
+    }
+
+    $("m-close").addEventListener("click", closeModal);
+    $("m-print-btn").addEventListener("click", () => window.print());
+
+    $("m-confirm-label-btn").addEventListener("click", async () => {
+      if (!selectedShipmentId) return;
+      if (!hasAdminAccess() && !hasSortingAccess()) {
+        showToast("Potwierdzenie etykiety dostępne dla Sortowni lub Admina.");
+        return;
+      }
+      try {
+        const currentItem = shipments.find((item) => (item.trackingNumber || item.id) === selectedShipmentId);
+        const patch = {
+          physicalLabelAttached: true,
+          updatedAt: serverTimestamp(),
+        };
+        if (currentItem && (currentItem.status === "CREATED" || currentItem.status === "AWAITING_DROPOFF")) {
+          patch.status = "ACCEPTED";
+        }
+        await updateDoc(doc(db, "shipments", selectedShipmentId), patch);
+        showToast("Potwierdzono naklejenie etykiety fizycznej.");
+      } catch (err) {
+        showToast("Błąd: " + err.message);
+      }
+    });
+
+    $("m-save-status-btn").addEventListener("click", async () => {
+      if (!selectedShipmentId) return;
+      const currentItem = shipments.find((item) => (item.trackingNumber || item.id) === selectedShipmentId);
+      const newStatus = $("m-status-select").value;
+      const loc = ($("m-location-input").value || "Zipp").trim().slice(0, 180);
+      const courier = ($("m-courier-input").value || "").trim().slice(0, 120);
+      const notes = ($("m-notes-input").value || "").trim().slice(0, 300);
+      try {
+        const patch = {
+          status: newStatus,
+          currentLocationText: loc || "Zipp",
+          updatedAt: serverTimestamp(),
+        };
+        if (newStatus === "DELIVERED" && currentItem && String(currentItem.deliveryMethod || "").startsWith("LOCKER")) {
+          patch.pickupDeadlineAtMs = Math.floor(Date.now() + 72 * 3600 * 1000);
+        }
+        if (hasAdminAccess()) {
+          patch.assignedCourierName = courier;
+          patch.notes = notes;
+        } else if (hasSortingAccess() && SORTING_ALLOWED.has(newStatus) && courier !== (currentItem?.assignedCourierName || "")) {
+          patch.assignedCourierName = courier;
+        }
+        await updateDoc(doc(db, "shipments", selectedShipmentId), patch);
+        showToast("Zaktualizowano przesyłkę.");
+      } catch (err) {
+        showToast("Błąd zapisu: " + err.message);
+      }
+    });
+
+    $("m-delete-btn").addEventListener("click", async () => {
+      if (!selectedShipmentId || !hasAdminAccess()) return;
+      const targetId = selectedShipmentId;
+      if (!window.confirm("Czy na pewno trwale usunąć przesyłkę " + targetId + " z bazy?")) return;
+      try {
+        await deleteDoc(doc(db, "shipments", targetId));
+        shipments = shipments.filter((item) => (item.id || item.trackingNumber) !== targetId && item.trackingNumber !== targetId);
+        closeModal();
+        renderCurrentTab();
+        showToast("Usunięto trwale przesyłkę z bazy.");
+      } catch (err) {
+        showToast("Błąd usuwania: " + err.message);
+      }
+    });
+
+    $("db-search").addEventListener("input", renderDbList);
+
+    $("btn-sort-receive").addEventListener("click", async () => {
+      const q = ($("sort-scan-input").value || "").trim();
+      const target = shipments.find((s) => s.trackingNumber === q || s.digitalCode === q);
+      if (!target) { showToast("Nie znaleziono paczki o podanym numerze / kodzie."); return; }
+      await quickUpdateStatus(target, "RECEIVED_AT_SORTING", "Sortownia Zipp");
+    });
+
+    $("btn-sort-label").addEventListener("click", async () => {
+      const q = ($("sort-scan-input").value || "").trim();
+      const target = shipments.find((s) => s.trackingNumber === q || s.digitalCode === q);
+      if (!target) { showToast("Nie znaleziono paczki."); return; }
+      try {
+        const patch = {
+          physicalLabelAttached: true,
+          updatedAt: serverTimestamp(),
+        };
+        if (target.status === "CREATED" || target.status === "AWAITING_DROPOFF") {
+          patch.status = "ACCEPTED";
+        }
+        await updateDoc(doc(db, "shipments", target.trackingNumber || target.id), patch);
+        showToast("Potwierdzono etykietę dla " + target.trackingNumber);
+      } catch (err) {
+        showToast("Błąd: " + err.message);
+      }
+    });
+
+    $("btn-google-signin").addEventListener("click", async () => {
+      $("login-error-box").classList.add("hidden");
+      $("domain-fix-box").classList.add("hidden");
+      try {
+        await signInWithPopup(auth, provider);
+      } catch (err) {
+        if (err.code === "auth/popup-blocked") {
+          await signInWithRedirect(auth, provider);
+          return;
+        }
+        $("login-error-box").textContent = "Błąd logowania Google: " + (err.message || err.code);
+        $("login-error-box").classList.remove("hidden");
+        if (err.code === "auth/unauthorized-domain") {
+          const box = $("domain-fix-box");
+          clearEl(box);
+          const host = window.location.hostname;
+          const stepText = mkEl("div", "",
+            "Aby logowanie Google działało na tej domenie (" + host + "), dodaj ją raz w Firebase Console → Authentication → Settings → Authorized domains → Add domain:"
+          );
+          box.appendChild(stepText);
+          const actions = mkEl("div", "row");
+          actions.style.marginTop = "10px";
+          const copyDom = mkEl("button", "btn btn-primary", "1. Kopiuj: " + host);
+          copyDom.type = "button";
+          copyDom.addEventListener("click", () => {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(host).then(() => showToast("Skopiowano domenę: " + host));
+            }
+          });
+          const link = mkEl("a", "btn", "2. Otwórz ustawienia Firebase");
+          link.href = "https://console.firebase.google.com/project/darek-dareczek/authentication/settings";
+          link.target = "_blank";
+          link.rel = "noopener";
+          actions.appendChild(copyDom);
+          actions.appendChild(link);
+          box.appendChild(actions);
+          box.classList.remove("hidden");
+        }
+      }
+    });
+
+    $("btn-signout").addEventListener("click", async () => {
+      portalUnlocked = false;
+      stopListeners();
+      await signOut(auth);
+    });
+
+    $("btn-lock-submit").addEventListener("click", async () => {
+      if (!currentFbUser) return;
+      const errBox = $("lock-error");
+      errBox.classList.add("hidden");
+      const p1 = $("lock-pass-1").value;
+      const key = hashKeyFor(currentFbUser.uid);
+      const storedRaw = localStorage.getItem(key);
+
+      if (!storedRaw) {
+        const p2 = $("lock-pass-2").value;
+        if (p1.length < 6) {
+          errBox.textContent = "Hasło musi mieć co najmniej 6 znaków.";
+          errBox.classList.remove("hidden");
+          return;
+        }
+        if (p1 !== p2) {
+          errBox.textContent = "Hasła nie są identyczne.";
+          errBox.classList.remove("hidden");
+          return;
+        }
+        const salt = randomSaltHex();
+        const hash = await deriveHash(p1, salt);
+        localStorage.setItem(key, JSON.stringify({ salt, hash }));
+        portalUnlocked = true;
+        $("lock-pass-1").value = "";
+        $("lock-pass-2").value = "";
+        updateMainVisibility();
+        startListeners();
+      } else {
+        const parsed = JSON.parse(storedRaw);
+        const check = await deriveHash(p1, parsed.salt);
+        if (check !== parsed.hash) {
+          errBox.textContent = "Nieprawidłowe hasło Admina.";
+          errBox.classList.remove("hidden");
+          return;
+        }
+        portalUnlocked = true;
+        $("lock-pass-1").value = "";
+        updateMainVisibility();
+        startListeners();
+      }
+    });
+
+    onAuthStateChanged(auth, async (user) => {
+      currentFbUser = user;
+      currentProfile = null;
+      portalUnlocked = false;
+      stopListeners();
+      if (user) {
+        try {
+          currentProfile = await ensureUserProfile(user);
+        } catch (err) {
+          showToast("Błąd profilu: " + err.message);
+        }
+      }
+      updateMainVisibility();
+      if (user && (!hasAdminAccess() || portalUnlocked)) {
+        startListeners();
+      }
+    });
+  </script>
+</body>
+</html>
